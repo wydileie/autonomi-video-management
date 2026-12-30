@@ -85,6 +85,34 @@ impl PaymentApproval {
     }
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContentQuote {
+    pub cost: String,
+    pub estimated_gas_cost_wei: String,
+    pub file_size: u64,
+    pub chunk_count: usize,
+    pub payment_mode: String,
+    pub address: String,
+    pub content_sha256: String,
+    pub network: String,
+    pub confidence: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaymentLease {
+    pub quote_id: String,
+    pub job_id: String,
+    pub owner: String,
+    pub generation: i32,
+    pub expires_at: i64,
+}
+impl PaymentLease {
+    pub fn key(&self) -> String {
+        format!("{}:{}:{}", self.job_id, self.owner, self.generation)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,33 +153,5 @@ mod tests {
         assert!(!approval.permits(&"a".repeat(64), 3, "merkle"));
         approval.contents[0].sha256 = "b".repeat(64);
         assert!(approval.validate(99, "chain:1").is_err());
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ContentQuote {
-    pub cost: String,
-    pub estimated_gas_cost_wei: String,
-    pub file_size: u64,
-    pub chunk_count: usize,
-    pub payment_mode: String,
-    pub address: String,
-    pub content_sha256: String,
-    pub network: String,
-    pub confidence: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PaymentLease {
-    pub quote_id: String,
-    pub job_id: String,
-    pub owner: String,
-    pub generation: i32,
-    pub expires_at: i64,
-}
-impl PaymentLease {
-    pub fn key(&self) -> String {
-        format!("{}:{}:{}", self.job_id, self.owner, self.generation)
     }
 }

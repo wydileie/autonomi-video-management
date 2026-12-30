@@ -1,8 +1,6 @@
 # syntax=docker/dockerfile:1
 # ── Stage 1: Build local Autonomi devnet tooling ─────────────────────────────
-FROM rust:1.99.0-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4de2644ac9987e4a2f1f2fa AS builder
-# Official Docker images lag the patch release; install the pinned toolchain explicitly.
-RUN rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1 && rustup toolchain uninstall 1.99.0
+FROM rust:1.101.0-slim-bookworm@sha256:caa025454039d15b7ee1b7b546feda744fd691614fb9a9299c92b33459e0d7de AS builder
 
 ARG AUTONOMI_ANT_NODE_REF=v0.25.0
 

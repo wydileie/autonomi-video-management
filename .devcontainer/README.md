@@ -1,11 +1,10 @@
 # Development container and headless test bench
 
-VS Code and `make devbench-*` use the same Dockerfile. The image pins Rust 1.99.1,
+VS Code and `make devbench-*` use the same Dockerfile. The image pins Rust 1.101.0,
 Node 24.22.1, ant-node/devnet 0.25.0, upstream SDK 0.19.0,
 ant CLI 0.5.0, and Foundry 1.8.6. Foundry archives are checked against release SHA-256 hashes.
 
-The CLI build temporarily uses Rust 1.101.0 because ant-cli 0.5.0 requires Rust 1.100 or newer.
-The build removes that compiler in the same layer. The application and development shell use Rust 1.99.1.
+The application, Autonomi tools, desktop builds and CI share the same Rust toolchain.
 
 The application gateway is built from `crates/antd_service` and uses port 8082.
 Upstream SDK tooling is named `antd-upstream`, uses loopback port 8182, and serves

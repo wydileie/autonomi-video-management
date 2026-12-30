@@ -87,7 +87,7 @@ RUN mkdir -p /etc/apt/keyrings \
 # Install Rust and Rust development tools
 RUN mkdir -p "${CARGO_HOME}" "${RUSTUP_HOME}" \
 && chmod -R a+rwX "${CARGO_HOME}" "${RUSTUP_HOME}" \
-&& curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.99.1 \
+&& curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain 1.101.0 \
 && rustup component add rustfmt clippy \
 && cargo install cargo-edit cargo-outdated \
 && chmod -R a+rwX "${CARGO_HOME}" "${RUSTUP_HOME}" \
@@ -108,15 +108,11 @@ RUN git clone --depth 1 --branch "$AUTONOMI_ANT_SDK_REF" https://gitlab.com/auto
     cd ../.. && \
     rm -rf ant-sdk "${CARGO_HOME}/registry" "${CARGO_HOME}/git" /root/.cache /tmp/*
 
-# ant-cli 0.5.0 requires Rust >=1.100. Keep this compiler scoped to the
-# CLI build and remove it before the layer is committed.
-ARG ANT_CLI_BUILD_RUST=1.101.0
+# Build the CLI with the same Rust compiler as the application.
 RUN git clone --depth 1 --branch "$AUTONOMI_ANT_CLIENT_REF" https://gitlab.com/autonomi/ant-client.git && \
     cd ant-client && \
     test "$(git rev-parse HEAD)" = "f7b8a96e4bcd764bcafd51aa83a9ea8bd7a5d157" && \
-    rustup toolchain install "$ANT_CLI_BUILD_RUST" --profile minimal --no-self-update && \
-    cargo "+$ANT_CLI_BUILD_RUST" build --locked --release --bin ant && \
-    rustup toolchain uninstall "$ANT_CLI_BUILD_RUST" && \
+    cargo build --locked --release --bin ant && \
     cp target/release/ant /usr/local/bin/ && \
     cd .. && \
     rm -rf ant-client "${CARGO_HOME}/registry" "${CARGO_HOME}/git" /root/.cache /tmp/*

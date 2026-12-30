@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "rust": "1.99.1",
+  "rust": "1.101.0",
   "node": "24.22.1",
   "autonomi": {
     "ant-core": "0.17.0",
