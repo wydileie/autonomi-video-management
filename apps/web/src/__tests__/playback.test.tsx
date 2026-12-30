@@ -695,3 +695,47 @@ test("shows a catalog load error when the initial library request fails", async 
   await waitFor(() => expect(text()).toContain("Catalog offline"));
   expect(text()).not.toContain("No videos are available yet.");
 });
+
+test("returning to a rendition requires fresh consent for peer reads", async () => {
+  vi.stubGlobal("isSecureContext", true);
+  vi.stubGlobal("RTCPeerConnection", class {});
+  try {
+    Hls.isSupported.mockReturnValue(true);
+    const video = {
+      id: "direct",
+      title: "Direct example",
+      status: "published",
+      created_at: "2026-12-01T00:00:00Z",
+    };
+    setupGetRoutes({
+      publicVideos: [video],
+      details: {
+        "/api/videos/direct": {
+          ...video,
+          variants: ["720p", "480p"].map((resolution) => ({
+            id: resolution,
+            resolution,
+            segment_count: 1,
+          })),
+        },
+      },
+    });
+    await renderApp();
+    await waitFor(() => expect(text()).toContain(video.title));
+    await click(findButton(video.title));
+    const instance = Hls.mock.results[0].value;
+    const level = instance.on.mock.calls.find(([event]) => event === Hls.Events.LEVEL_LOADED)[1];
+    act(() =>
+      level(null, { details: { fragments: [{ tagList: [["EXT-X-AUTONOMI", "aa".repeat(32)]] }] } }),
+    );
+    await click(findButton("Try direct playback"));
+    expect(Hls.mock.calls.at(-1)[0].fLoader).toBeDefined();
+    for (const resolution of ["480p", "720p"]) {
+      await click(container.querySelector(".quality-toggle"));
+      await click(findButton(resolution));
+      expect(Hls.mock.calls.at(-1)[0].fLoader).toBeUndefined();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

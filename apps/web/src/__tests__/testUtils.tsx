@@ -8,7 +8,7 @@ import App from "../App";
 
 type TestHlsMock = ReturnType<typeof vi.fn> & {
   ErrorTypes: { MEDIA_ERROR: string; NETWORK_ERROR: string };
-  Events: { ERROR: string; MANIFEST_PARSED: string };
+  Events: { LEVEL_LOADED: string; ERROR: string; MANIFEST_PARSED: string };
   isSupported: ReturnType<typeof vi.fn>;
 };
 
@@ -49,7 +49,11 @@ const mockHls = vi.hoisted(() => {
     };
   }) as TestHlsMock;
   HlsMock.ErrorTypes = { MEDIA_ERROR: "mediaError", NETWORK_ERROR: "networkError" };
-  HlsMock.Events = { ERROR: "hlsError", MANIFEST_PARSED: "manifestParsed" };
+  HlsMock.Events = {
+    LEVEL_LOADED: "levelLoaded",
+    ERROR: "hlsError",
+    MANIFEST_PARSED: "manifestParsed",
+  };
   HlsMock.isSupported = vi.fn(() => false);
   return HlsMock;
 });

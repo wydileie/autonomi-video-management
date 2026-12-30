@@ -1,6 +1,6 @@
 # Autonomi Video Management
 
-A self-hosted, decentralised video management platform. Upload videos, transcode them into adaptive HLS streams at multiple resolutions, and store every segment permanently on the [Autonomi](https://autonomi.com) network. Playback is served directly from the network — no CDN, no single point of failure, pay-once storage.
+A self-hosted, decentralised video management platform. Upload videos, transcode them into adaptive HLS streams at multiple resolutions, and store every segment permanently on the [Autonomi](https://autonomi.com) network. The streaming gateway serves HLS by default. A public library can also offer experimental direct segment reads from Autonomi.
 
 ## How it works
 
@@ -11,14 +11,14 @@ Browser
   │                        │
   │                        ├─ FFmpeg → HLS .ts segments per resolution
   │                        │
-  │                        └─ antd REST ──► antd daemon ──► Autonomi network
+  │                        └─ REST ──► application gateway ──► Autonomi network
   │                                            (stores each segment, returns address)
   │
   └── Play video ───► Rust Streaming (Axum)
                            │
                            ├─ Reads catalog + video manifests from Autonomi
                            │
-                           └─ antd-client SDK ──► antd daemon ──► Autonomi network
+                           └─ REST ──► application gateway ──► Autonomi network
                                                       (fetches manifests and segments on demand)
 ```
 
@@ -46,7 +46,7 @@ Browser
 
 | Service | Language | Port | Purpose |
 |---|---|---|---|
-| `antd` | Rust | 8082 (REST), 50051 (gRPC) | Autonomi network gateway daemon |
+| `antd` | Rust | 8082 (REST) | Application gateway using ant-core |
 | `rust_admin` | Rust / Axum | 8000 | Video upload, FFmpeg transcoding, metadata API |
 | `rust_stream` | Rust / Axum | 8081 | HLS manifest generation + Autonomi segment proxy |
 | `apps/web` | React | 80 | Upload UI, video library, HLS player |
@@ -620,26 +620,36 @@ autonomi-video-management/
 
 ---
 
-## Autonomi SDK 2.0
+## Autonomi clients and playback
 
-This project uses the [ant-sdk](https://github.com/WithAutonomi/ant-sdk) (v2.0) architecture:
+The application runs its own Rust gateway, built from `crates/antd_service`.
+Admin and stream use its REST API. Its `autvid-gateway-v2` contract includes
+payment approvals, execution leases and a SQLite transaction journal. Keep the
+official [SDK daemon](https://gitlab.com/autonomi/ant-sdk) on its separate
+development port. It cannot replace the application gateway directly.
 
-- **`antd`** is a local gateway daemon (Rust) that handles all network connectivity, EVM payments, and content addressing. Your application code never touches the Autonomi peer network directly.
-- **Admin writes** — `rust_admin` talks to the `antd` REST API for quotes, uploads, wallet approval, and catalog/manifest writes.
-- **`antd-client`** (`cargo add antd-client`) — Rust SDK used by the streaming service.
-- **`antd-mcp`** — MCP server exposing Autonomi tools to Claude (runs automatically in the devcontainer).
-- **Payment modes** — uploads use `ANTD_PAYMENT_MODE=auto` by default, which lets `antd` pick merkle batch payments for larger uploads and single payments otherwise.
-- **Wallet approval** — `rust_admin` calls wallet approval on startup when `ANTD_APPROVE_ON_STARTUP=true`, so storage writes fail fast if the configured wallet cannot pay.
-- **Upload verification** — `rust_admin` reads uploaded segment data and optional original source data back before publishing a video as ready. This is slower, but prevents bad addresses from reaching the playback manifest/catalog. The local-devnet 0.75-second HLS chunk cadence keeps each test object small enough to avoid multi-MB storage stalls.
+### Experimental direct playback
 
-Key operations used in this project:
+For a public **mainnet** catalog, set `DIRECT_MAINNET_PLAYBACK=true` in
+the production Compose environment to advertise public segment addresses
+in HLS playlists. The default is off. Enabling this publishes those addresses
+to anyone who can read a catalog playlist. Unpublishing cannot revoke copies.
+Manifest-address playlists, local Compose and the native launcher omit these
+hints by default. The catalog bootstrap address must point to the public library.
 
-```rust
-// Fetch a segment (Rust)
-let bytes = client.data_get_public(&address).await?;
-```
+On HTTPS or localhost, viewers with WebRTC and hls.js support can select
+**Try direct playback** for a rendition. Only then does the player load the
+[Autonomi browser SDK](https://github.com/WithAutonomi/ant-browser-sdk/releases/tag/v0.2.0)
+and connect to mainnet peers, which can see the viewer's IP. This path only
+reads public data. It needs no wallet, upload or media migration. The server
+still provides the catalog, playlist and fallback segments.
 
----
+The player limits each direct download to 32 MiB of output. A failed read or
+four-second deadline (including connection setup) returns the session to HTTP.
+Choose **Use gateway only** to end direct mode. Native HLS and older clients
+continue to use the same segment URLs. If hosting behind another proxy, serve
+the hashed WASM asset as `application/wasm` and permit `'wasm-unsafe-eval'` in
+`script-src`. No JavaScript eval permission is required.
 
 ## License
 

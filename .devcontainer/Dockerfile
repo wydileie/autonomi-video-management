@@ -7,9 +7,9 @@ ENV RUSTUP_HOME=/usr/local/rustup
 ENV PATH="/opt/venv/bin:${PATH}:/opt/mssql-tools18/bin:${CARGO_HOME}/bin"
 
 # Keep the Autonomi toolchain on a single ant-node/protocol line.
-ARG AUTONOMI_ANT_SDK_REF=v0.17.0
-ARG AUTONOMI_ANT_CLIENT_REF=ant-cli-v0.3.12
-ARG AUTONOMI_ANT_NODE_REF=v0.23.1
+ARG AUTONOMI_ANT_SDK_REF=v0.19.0
+ARG AUTONOMI_ANT_CLIENT_REF=ant-cli-v0.5.0
+ARG AUTONOMI_ANT_NODE_REF=v0.25.0
 
 # Install all system packages and tools in fewer layers
 RUN rm -f /etc/apt/sources.list.d/yarn.list \
@@ -95,9 +95,9 @@ RUN mkdir -p "${CARGO_HOME}" "${RUSTUP_HOME}" \
 
 # Build and install antd (Autonomi daemon), the Autonomi MCP server, and the
 # dev CLI support libraries from ant-sdk in a single layer to share the cargo cache.
-RUN git clone https://github.com/WithAutonomi/ant-sdk.git && \
+RUN git clone --depth 1 --branch "$AUTONOMI_ANT_SDK_REF" https://gitlab.com/autonomi/ant-sdk.git && \
     cd ant-sdk && \
-    git checkout "$AUTONOMI_ANT_SDK_REF" && \
+    test "$(git rev-parse HEAD)" = "20e20d6ea7e8332d0517beeb2f3707386b92d802" && \
     cd antd && \
     cargo build --locked --release && \
     cp target/release/antd /usr/local/bin/antd-upstream && \
@@ -109,9 +109,9 @@ RUN git clone https://github.com/WithAutonomi/ant-sdk.git && \
     rm -rf ant-sdk "${CARGO_HOME}/registry" "${CARGO_HOME}/git" /root/.cache /tmp/*
 
 # Build and install ant (Autonomi CLI)
-RUN git clone https://github.com/WithAutonomi/ant-client.git && \
+RUN git clone --depth 1 --branch "$AUTONOMI_ANT_CLIENT_REF" https://gitlab.com/autonomi/ant-client.git && \
     cd ant-client && \
-    git checkout "$AUTONOMI_ANT_CLIENT_REF" && \
+    test "$(git rev-parse HEAD)" = "f7b8a96e4bcd764bcafd51aa83a9ea8bd7a5d157" && \
     cargo build --locked --release --bin ant && \
     cp target/release/ant /usr/local/bin/ && \
     cd .. && \
@@ -120,9 +120,9 @@ RUN git clone https://github.com/WithAutonomi/ant-client.git && \
 # Build ant-devnet from ant-node — required for the local devnet used in development.
 # ant dev start normally does this via `cargo run`; we pre-build it here so startup
 # is instant and no source repos are needed at runtime.
-RUN git clone https://github.com/WithAutonomi/ant-node.git && \
+RUN git clone --depth 1 --branch "$AUTONOMI_ANT_NODE_REF" https://github.com/WithAutonomi/ant-node.git && \
     cd ant-node && \
-    git checkout "$AUTONOMI_ANT_NODE_REF" && \
+    test "$(git rev-parse HEAD)" = "cc292f0b051edff4bca3dfced10419426aa4d7a1" && \
     cargo build --locked --release --bin ant-devnet && \
     cp target/release/ant-devnet /usr/local/bin/ && \
     cd .. && \

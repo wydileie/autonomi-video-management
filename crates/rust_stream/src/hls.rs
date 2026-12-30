@@ -20,7 +20,11 @@ pub(crate) fn playlist_headers(state: &AppState) -> HeaderMap {
     );
     headers.insert(
         header::CACHE_CONTROL,
-        cache_control_header(state.cache_config.playlist_max_age_seconds()),
+        if state.direct_mainnet_playback {
+            HeaderValue::from_static("no-store")
+        } else {
+            cache_control_header(state.cache_config.playlist_max_age_seconds())
+        },
     );
     headers
 }
@@ -60,9 +64,12 @@ pub(crate) async fn build_manifest(
     resolution: &str,
 ) -> Result<String, String> {
     let manifest = load_video_manifest(state, video_id).await?;
-    render_manifest(&manifest, resolution, |segment_index| {
-        format!("/stream/{video_id}/{resolution}/{segment_index}.ts")
-    })
+    render_manifest(
+        &manifest,
+        resolution,
+        state.direct_mainnet_playback,
+        |segment_index| format!("/stream/{video_id}/{resolution}/{segment_index}.ts"),
+    )
 }
 
 #[instrument(skip(state), fields(manifest_address = %manifest_address, resolution = %resolution))]
@@ -72,7 +79,7 @@ pub(crate) async fn build_manifest_from_address(
     resolution: &str,
 ) -> Result<String, String> {
     let manifest = load_manifest(state, manifest_address).await?;
-    render_manifest(&manifest, resolution, |segment_index| {
+    render_manifest(&manifest, resolution, false, |segment_index| {
         format!("/stream/manifest/{manifest_address}/{resolution}/{segment_index}.ts")
     })
 }
@@ -80,6 +87,7 @@ pub(crate) async fn build_manifest_from_address(
 fn render_manifest<F>(
     manifest: &VideoManifest,
     resolution: &str,
+    direct: bool,
     segment_url: F,
 ) -> Result<String, String>
 where
@@ -110,6 +118,12 @@ where
     );
 
     for seg in &variant.segments {
+        // Only public catalog playlists can advertise mainnet reads. Preserve
+        // the HTTP URI for native players and fallback on every segment.
+        let address = &seg.autonomi_address;
+        if direct && address.len() == 64 && address.bytes().all(|b| b.is_ascii_hexdigit()) {
+            m3u8.push_str(&format!("#EXT-X-AUTONOMI:{address}\n"));
+        }
         m3u8.push_str(&format!(
             "#EXTINF:{:.3},\n{}\n",
             seg.duration,

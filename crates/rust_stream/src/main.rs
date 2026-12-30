@@ -32,6 +32,10 @@ mod models;
 mod routes;
 mod state;
 
+fn direct_reads_enabled(opt_in: Option<&str>, network: Option<&str>) -> bool {
+    opt_in == Some("true") && network == Some("default")
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     if autvid_common::run_healthcheck_from_args(env::args())? {
@@ -59,6 +63,10 @@ async fn main() -> anyhow::Result<()> {
     let antd = AntdRestClient::new(&antd_url, antd_internal_token)?;
 
     let state = AppState {
+        direct_mainnet_playback: direct_reads_enabled(
+            env::var("DIRECT_MAINNET_PLAYBACK").ok().as_deref(),
+            env::var("ANTD_NETWORK").ok().as_deref(),
+        ),
         antd,
         catalog_state_path,
         catalog_bootstrap_address,

@@ -4,7 +4,7 @@ FROM rust:1.99.0-slim-bookworm@sha256:2c3a22f0a5533ea2dd5a16627bc841228151faa2d4
 # Official Docker images lag the patch release; install the pinned toolchain explicitly.
 RUN rustup toolchain install 1.99.1 --profile minimal && rustup default 1.99.1 && rustup toolchain uninstall 1.99.0
 
-ARG AUTONOMI_ANT_NODE_REF=v0.23.1
+ARG AUTONOMI_ANT_NODE_REF=v0.25.0
 
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     build-essential \
@@ -18,9 +18,9 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 WORKDIR /build
 
-RUN git clone https://github.com/WithAutonomi/ant-node.git ant-node && \
+RUN git clone --depth 1 --branch "$AUTONOMI_ANT_NODE_REF" https://github.com/WithAutonomi/ant-node.git ant-node && \
     cd ant-node && \
-    git checkout "$AUTONOMI_ANT_NODE_REF" && \
+    test "$(git rev-parse HEAD)" = "cc292f0b051edff4bca3dfced10419426aa4d7a1" && \
     cargo build --locked --release --bin ant-devnet && \
     cp target/release/ant-devnet /usr/local/bin/ant-devnet
 

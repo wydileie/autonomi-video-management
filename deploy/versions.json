@@ -3,15 +3,15 @@
   "rust": "1.99.1",
   "node": "24.22.1",
   "autonomi": {
-    "ant-core": "0.14.0",
-    "ant-protocol": "5.0.1",
-    "saorsa-core": "0.29.2",
-    "saorsa-transport": "0.38.2",
+    "ant-core": "0.17.0",
+    "ant-protocol": "6.0.0",
+    "saorsa-core": "0.30.0",
+    "saorsa-transport": "0.39.0",
     "evmlib": "0.10.0",
     "self_encryption": "0.36.2",
-    "node": "0.23.1",
-    "sdk": "0.17.0",
-    "cli": "0.3.12"
+    "node": "0.25.0",
+    "sdk": "0.19.0",
+    "cli": "0.5.0"
   },
   "desktop": {
     "tauri": "2.12.5",
@@ -26,5 +26,6 @@
     "LOKI_IMAGE": "grafana/loki:3.7.9",
     "ALLOY_IMAGE": "grafana/alloy:v1.21.2"
   },
-  "gateway_protocol": "autvid-gateway-v2"
+  "gateway_protocol": "autvid-gateway-v2",
+  "browser_sdk": "0.2.0"
 }

@@ -26,6 +26,13 @@ def lock_versions(path, expected):
 
 lock_versions('Cargo.lock', {k: v for k, v in pins['autonomi'].items() if k not in ('node', 'sdk', 'cli')})
 lock_versions('apps/desktop/src-tauri/Cargo.lock', pins['desktop'])
+browser = '@withautonomi/ant-browser-sdk'
+for path in ('apps/web/package.json', 'apps/web/package-lock.json'):
+    package = json.loads((ROOT / path).read_text())
+    version = (package['packages'].get('node_modules/' + browser, {}).get('version')
+               if 'packages' in package else package['dependencies'].get(browser))
+    if version != pins['browser_sdk']:
+        errors.append(f'{path}: browser SDK version drift')
 require('rust-toolchain.toml', f'channel = "{pins["rust"]}"')
 require('.nvmrc', pins['node'])
 for path in ('crates/antd_service/Dockerfile', 'crates/rust_admin/Dockerfile', 'crates/rust_stream/Dockerfile', 'deploy/autonomi_devnet/Dockerfile'):
