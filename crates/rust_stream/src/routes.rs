@@ -95,7 +95,12 @@ pub(crate) async fn hls_manifest(
     Path((video_id, resolution)): Path<(String, String)>,
 ) -> Response {
     match build_manifest(&state, &video_id, &resolution).await {
-        Ok(manifest) => (StatusCode::OK, playlist_headers(&state), manifest).into_response(),
+        Ok(manifest) => (
+            StatusCode::OK,
+            playlist_headers(&state, state.direct_mainnet_playback),
+            manifest,
+        )
+            .into_response(),
         Err(e) => {
             error!("manifest error: {e}");
             (StatusCode::NOT_FOUND, e).into_response()
@@ -108,7 +113,7 @@ pub(crate) async fn hls_manifest_by_address(
     Path((manifest_address, resolution)): Path<(String, String)>,
 ) -> Response {
     match build_manifest_from_address(&state, &manifest_address, &resolution).await {
-        Ok(manifest) => (StatusCode::OK, playlist_headers(&state), manifest).into_response(),
+        Ok(manifest) => (StatusCode::OK, playlist_headers(&state, false), manifest).into_response(),
         Err(e) => {
             error!("manifest-by-address error: {e}");
             (StatusCode::NOT_FOUND, e).into_response()

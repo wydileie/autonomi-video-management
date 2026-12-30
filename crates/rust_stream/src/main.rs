@@ -32,8 +32,12 @@ mod models;
 mod routes;
 mod state;
 
-fn direct_reads_enabled(opt_in: Option<&str>, network: Option<&str>) -> bool {
-    opt_in == Some("true") && network == Some("default")
+fn direct_reads_enabled(opt_in: bool, network: Option<&str>) -> bool {
+    if opt_in && network != Some("default") {
+        tracing::warn!("Ignoring DIRECT_MAINNET_PLAYBACK outside the default Autonomi network");
+        return false;
+    }
+    opt_in
 }
 
 #[tokio::main]
@@ -64,7 +68,7 @@ async fn main() -> anyhow::Result<()> {
 
     let state = AppState {
         direct_mainnet_playback: direct_reads_enabled(
-            env::var("DIRECT_MAINNET_PLAYBACK").ok().as_deref(),
+            autvid_common::bool_from_env("DIRECT_MAINNET_PLAYBACK", false)?,
             env::var("ANTD_NETWORK").ok().as_deref(),
         ),
         antd,

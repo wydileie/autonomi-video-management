@@ -119,3 +119,25 @@ test("opting out during SDK startup cancels the mainnet connection", async () =>
   await Promise.resolve();
   expect(http).not.toHaveBeenCalled();
 });
+
+test.each(["dial", "download"])(
+  "a retried stalled %s retains its original deadline",
+  async (phase) => {
+    vi.useFakeTimers();
+    const { dial, client, http, start, fallback } = setup();
+    const stalled = new Promise(() => {});
+    if (phase === "dial") dial.mockReturnValue(stalled);
+    else client.download.mockReturnValue(stalled);
+    const first = start();
+    await vi.advanceTimersByTimeAsync(3000);
+    first.loader.abort();
+    const retry = start();
+    await vi.advanceTimersByTimeAsync(999);
+    expect(http).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(http).toHaveBeenCalledOnce();
+    expect(fallback).toHaveBeenCalledOnce();
+    expect(dial.mock.calls[0][0].aborted).toBe(true);
+    expect(retry.onSuccess).not.toHaveBeenCalled();
+  },
+);

@@ -1,4 +1,5 @@
 import { act } from "react";
+import * as peer from "../hooks/directPlayback";
 import {
   axios,
   click,
@@ -728,13 +729,46 @@ test("returning to a rendition requires fresh consent for peer reads", async () 
     act(() =>
       level(null, { details: { fragments: [{ tagList: [["EXT-X-AUTONOMI", "aa".repeat(32)]] }] } }),
     );
+    const sessions = vi.spyOn(peer, "directPlayback");
+    const media = container.querySelector("video");
+    Object.defineProperties(media, {
+      currentTime: { configurable: true, writable: true, value: 42 },
+      paused: { configurable: true, value: false },
+      play: { configurable: true, value: vi.fn().mockResolvedValue(undefined) },
+    });
     await click(findButton("Try direct playback"));
     expect(Hls.mock.calls.at(-1)[0].fLoader).toBeDefined();
+    expect(Hls.mock.calls.at(-1)[0].startPosition).toBe(42);
+    const enabled = Hls.mock.results.at(-1).value;
+    enabled.startLoad = vi.fn();
+    const parsed = enabled.on.mock.calls.find(([event]) => event === Hls.Events.MANIFEST_PARSED)[1];
+    act(() => parsed());
+    expect(media.play).toHaveBeenCalledOnce();
+    const close = vi.spyOn(sessions.mock.results[0].value, "close");
+    act(() => sessions.mock.calls[0][0]());
+    expect(text()).toContain("Direct read unavailable");
+    await click(findButton("Use gateway only"));
+    expect(close).toHaveBeenCalledOnce();
+    expect(Hls.mock.calls.at(-1)[0].fLoader).toBeUndefined();
+    expect(Hls.mock.calls.at(-1)[0].startPosition).toBe(42);
+    expect(text()).not.toContain("Direct read unavailable");
+    await click(findButton("Try direct playback"));
     for (const resolution of ["480p", "720p"]) {
       await click(container.querySelector(".quality-toggle"));
       await click(findButton(resolution));
       expect(Hls.mock.calls.at(-1)[0].fLoader).toBeUndefined();
     }
+    const last = Hls.mock.results.at(-1).value;
+    const advertise = last.on.mock.calls.find(([event]) => event === Hls.Events.LEVEL_LOADED)[1];
+    act(() =>
+      advertise(null, {
+        details: { fragments: [{ tagList: [["EXT-X-AUTONOMI", "aa".repeat(32)]] }] },
+      }),
+    );
+    await click(findButton("Try direct playback"));
+    const cleanup = vi.spyOn(sessions.mock.results.at(-1).value, "close");
+    await click(findButton(video.title));
+    expect(cleanup).toHaveBeenCalledOnce();
   } finally {
     vi.unstubAllGlobals();
   }

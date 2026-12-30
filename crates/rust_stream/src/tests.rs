@@ -555,7 +555,7 @@ async fn direct_reads_require_public_playlist_opt_in_and_hex_addresses() {
     assert!(!default.contains(&address));
     state.direct_mainnet_playback = true;
     assert_eq!(
-        hls::playlist_headers(&state)[header::CACHE_CONTROL],
+        hls::playlist_headers(&state, true)[header::CACHE_CONTROL],
         "no-store"
     );
     let public = hls::build_manifest(&state, "video-1", "720p")
@@ -564,6 +564,15 @@ async fn direct_reads_require_public_playlist_opt_in_and_hex_addresses() {
     let tag = format!("#EXT-X-AUTONOMI:{address}\n");
     assert_eq!(public.matches("#EXT-X-AUTONOMI").count(), 1);
     assert_eq!(public.replace(&tag, ""), default);
+    let unlisted_response = routes::hls_manifest_by_address(
+        State(state.clone()),
+        Path((TEST_MANIFEST_ADDRESS.into(), "720p".into())),
+    )
+    .await;
+    assert_eq!(
+        unlisted_response.headers()[header::CACHE_CONTROL],
+        "public, max-age=60"
+    );
     let unlisted = hls::build_manifest_from_address(&state, TEST_MANIFEST_ADDRESS, "720p")
         .await
         .unwrap();
@@ -572,11 +581,11 @@ async fn direct_reads_require_public_playlist_opt_in_and_hex_addresses() {
 
 #[test]
 fn direct_reads_fail_closed_without_explicit_mainnet_configuration() {
-    for flag in [None, Some("false"), Some("true")] {
+    for flag in [false, true] {
         for network in [None, Some("local"), Some("devnet"), Some("default")] {
             assert_eq!(
                 direct_reads_enabled(flag, network),
-                matches!((flag, network), (Some("true"), Some("default")))
+                matches!((flag, network), (true, Some("default")))
             );
         }
     }

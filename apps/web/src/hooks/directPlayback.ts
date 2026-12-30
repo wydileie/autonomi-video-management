@@ -23,8 +23,19 @@ async function connect(signal: AbortSignal) {
 export function directPlayback(onFallback: () => void, dial = connect) {
   let connection: Promise<AutonomiClient> | undefined;
   const session = new AbortController();
+  // hls.js may abort and retry on a stall. The deadline follows the session
+  // until successful delivery, even when no loader is momentarily attached.
+  const pending = new Set<() => void>();
+  let deadline: ReturnType<typeof setTimeout> | undefined;
+  function failSession() {
+    if (session.signal.aborted) return;
+    close();
+    onFallback();
+    for (const retry of pending) retry();
+  }
   function close() {
     if (session.signal.aborted) return;
+    clearTimeout(deadline);
     session.abort();
     void connection?.then(
       (client) => client.close(),
@@ -58,19 +69,15 @@ export function directPlayback(onFallback: () => void, dial = connect) {
       const { signal } = controller;
       const stats = this.stats;
       const started = performance.now();
-      const fail = () => {
-        if (!this.cancel) return;
-        this.cancel(false);
-        if (!session.signal.aborted) {
-          close();
-          onFallback();
-        }
+      const retry = () => {
+        this.cancel?.(false);
         fallback();
       };
-      const timer = setTimeout(fail, 4000);
+      pending.add(retry);
+      deadline ??= setTimeout(failSession, 4000);
       this.cancel = (notify) => {
         this.cancel = undefined;
-        clearTimeout(timer);
+        pending.delete(retry);
         controller.abort();
         if (notify) {
           stats.aborted = true;
@@ -88,17 +95,26 @@ export function directPlayback(onFallback: () => void, dial = connect) {
           if (!bytes.length) throw new Error("Empty media segment");
           return bytes;
         })
-        .then((bytes) => {
-          if (!this.cancel) return;
-          clearTimeout(timer);
-          this.cancel = undefined;
-          const data = bytes.slice().buffer;
-          stats.loading.start = started;
-          stats.loaded = stats.total = data.byteLength;
-          stats.loading.first = stats.loading.end = performance.now();
-          callbacks.onProgress?.(stats, context, data, null);
-          callbacks.onSuccess({ url: context.url, data }, stats, context, null);
-        }, fail);
+        .then(
+          (bytes) => {
+            if (!this.cancel) return;
+            pending.delete(retry);
+            if (!pending.size) {
+              clearTimeout(deadline);
+              deadline = undefined;
+            }
+            this.cancel = undefined;
+            const data = bytes.slice().buffer;
+            stats.loading.start = started;
+            stats.loaded = stats.total = data.byteLength;
+            stats.loading.first = stats.loading.end = performance.now();
+            callbacks.onProgress?.(stats, context, data, null);
+            callbacks.onSuccess({ url: context.url, data }, stats, context, null);
+          },
+          () => {
+            if (this.cancel) failSession();
+          },
+        );
     }
 
     abort() {

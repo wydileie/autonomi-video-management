@@ -12,7 +12,7 @@ use crate::cache::{insert_metadata, CachedValue};
 use crate::models::{Catalog, CatalogState, VideoManifest};
 use crate::state::AppState;
 
-pub(crate) fn playlist_headers(state: &AppState) -> HeaderMap {
+pub(crate) fn playlist_headers(state: &AppState, direct: bool) -> HeaderMap {
     let mut headers = HeaderMap::new();
     headers.insert(
         header::CONTENT_TYPE,
@@ -20,7 +20,7 @@ pub(crate) fn playlist_headers(state: &AppState) -> HeaderMap {
     );
     headers.insert(
         header::CACHE_CONTROL,
-        if state.direct_mainnet_playback {
+        if direct {
             HeaderValue::from_static("no-store")
         } else {
             cache_control_header(state.cache_config.playlist_max_age_seconds())
