@@ -30,7 +30,7 @@ docker compose --env-file .env.production \
 
 ## Expired Approval
 
-Uploads waiting for approval use `FINAL_QUOTE_APPROVAL_TTL_SECONDS`. If an
+Uploads waiting for approval use `FINAL_QUOTE_APPROVAL_TTL_SECONDS`. The payment approval limit caps this setting at 86,400 seconds (24 hours). If an
 approval expired, create a new quote from the UI or API rather than approving
 the old one. If the source files were removed from `AUTVID_DATA_HOST_PATH`,
 upload the video again.

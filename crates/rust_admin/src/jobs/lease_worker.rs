@@ -628,14 +628,6 @@ async fn run_quote_video_job(state: &AppState, id: Option<Uuid>) -> Result<(), A
     let id = id
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Quote job has no video"))?
         .to_string();
-    let mut quote = crate::pipeline::build_final_upload_quote(state, &id).await?;
-    let expiry = UtcTimestamp::from_unix_timestamp(
-        quote["approval"]["expires_at"]
-            .as_i64()
-            .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Quote expiry missing"))?,
-    )
-    .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Invalid expiry"))?;
-    quote["approval_expires_at"] = serde_json::json!(expiry.to_rfc3339());
-    quote["quote_created_at"] = serde_json::json!(UtcTimestamp::now().to_rfc3339());
+    let (quote, expiry) = crate::pipeline::build_final_upload_quote(state, &id).await?;
     crate::db::set_awaiting_approval(state, &id, quote, expiry).await
 }

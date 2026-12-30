@@ -37,13 +37,15 @@ pub fn content_digest(network: &str, contents: &[ApprovedContent]) -> anyhow::Re
 }
 
 impl PaymentApproval {
+    pub const MAX_TTL_SECONDS: i64 = 86_400;
+
     pub fn validate(&self, now: i64, network: &str) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.network == network && !network.is_empty() && network.len() <= 512,
             "approval network changed"
         );
         anyhow::ensure!(
-            self.expires_at > now && self.expires_at <= now.saturating_add(86_400),
+            self.expires_at > now && self.expires_at <= now.saturating_add(Self::MAX_TTL_SECONDS),
             "approval expired or exceeds one day"
         );
         anyhow::ensure!(

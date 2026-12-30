@@ -69,7 +69,7 @@ pub(crate) fn catalog_digest(
 pub(crate) async fn build_final_upload_quote(
     state: &AppState,
     video_id: &str,
-) -> Result<Value, ApiError> {
+) -> Result<(Value, UtcTimestamp), ApiError> {
     let uuid = parse_video_uuid(video_id)?;
     let video = sqlx::query(
         "SELECT upload_original, job_source_path, publish_when_ready FROM videos WHERE id=$1",
@@ -226,12 +226,18 @@ pub(crate) async fn build_final_upload_quote(
     };
     let storage = total(false)?.to_string();
     let gas = total(true)?.to_string();
+    let created_at = UtcTimestamp::now();
+    let ttl = state
+        .config
+        .final_quote_approval_ttl_seconds
+        .min(PaymentApproval::MAX_TTL_SECONDS);
+    let expires_at = UtcTimestamp::from_unix_timestamp(created_at.unix_timestamp() + ttl)
+        .ok_or_else(|| payment_api("Invalid approval expiry"))?;
     let approval = PaymentApproval {
         quote_id: Uuid::new_v4().to_string(),
         content_digest: content_digest(&network, &contents).map_err(payment_api)?,
         network,
-        expires_at: UtcTimestamp::now().unix_timestamp()
-            + state.config.final_quote_approval_ttl_seconds.min(86_400),
+        expires_at: expires_at.unix_timestamp(),
         max_storage_atto: storage.clone(),
         max_gas_wei: gas.clone(),
         contents,
@@ -267,15 +273,17 @@ pub(crate) async fn build_final_upload_quote(
         base_revision,
         publish,
     };
-    Ok(
-        json!({"quote_type":"final", "quote_id":approval.quote_id,"approval":approval,"plan":plan,
+    Ok((
+        json!({"quote_type":"final","approval_expires_at":expires_at.to_rfc3339(),
+        "quote_created_at":created_at.to_rfc3339(), "quote_id":approval.quote_id,"approval":approval,"plan":plan,
         "duration_seconds":plan.manifest.variants.iter().filter_map(|v|v.total_duration).fold(0.0,f64::max),
         "segment_duration":state.config.hls_segment_duration,"payment_mode":state.config.antd_payment_mode,
         "estimated_bytes":media_bytes+metadata_bytes,"actual_media_bytes":media_bytes,"actual_transcoded_bytes":media_bytes-original.as_ref().and_then(|o|o["byte_size"].as_u64()).unwrap_or(0),"metadata_bytes":metadata_bytes,
         "segment_count":plan.files.iter().filter(|f|f.variant_id.is_some()).count(),"chunk_count":plan.files.iter().map(|f|f.quote.chunk_count).sum::<usize>()+plan.manifest_quote.chunk_count+plan.catalog_quote.chunk_count+plan.all_catalog_quote.chunk_count,
         "storage_cost_atto":storage,"estimated_gas_cost_wei":gas,"original_file":original,"sampled":false,
-        "confidence":"actual_content_storage_upper_bound","gas_confidence":"aggregate_signing_cap","approval_ttl_seconds":state.config.final_quote_approval_ttl_seconds,"variants":variants}),
-    )
+        "confidence":"actual_content_storage_upper_bound","gas_confidence":"aggregate_signing_cap","approval_ttl_seconds":ttl,"variants":variants}),
+        expires_at,
+    ))
 }
 
 pub(crate) async fn catalog_revision(state: &AppState) -> Result<i64, ApiError> {

@@ -83,7 +83,10 @@ pub(crate) async fn prepare(state: &AppState) -> Result<(), ApiError> {
         network: network.clone(),
         content_digest: content_digest(&network, &contents).map_err(payment_api)?,
         expires_at: UtcTimestamp::now().unix_timestamp()
-            + state.config.final_quote_approval_ttl_seconds.min(86_400),
+            + state
+                .config
+                .final_quote_approval_ttl_seconds
+                .min(PaymentApproval::MAX_TTL_SECONDS),
         max_storage_atto: sum(false)?,
         max_gas_wei: sum(true)?,
         contents,
