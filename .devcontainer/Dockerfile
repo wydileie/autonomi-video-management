@@ -108,11 +108,15 @@ RUN git clone --depth 1 --branch "$AUTONOMI_ANT_SDK_REF" https://gitlab.com/auto
     cd ../.. && \
     rm -rf ant-sdk "${CARGO_HOME}/registry" "${CARGO_HOME}/git" /root/.cache /tmp/*
 
-# Build and install ant (Autonomi CLI)
+# ant-cli 0.5.0 requires Rust >=1.100. Keep this compiler scoped to the
+# CLI build and remove it before the layer is committed.
+ARG ANT_CLI_BUILD_RUST=1.101.0
 RUN git clone --depth 1 --branch "$AUTONOMI_ANT_CLIENT_REF" https://gitlab.com/autonomi/ant-client.git && \
     cd ant-client && \
     test "$(git rev-parse HEAD)" = "f7b8a96e4bcd764bcafd51aa83a9ea8bd7a5d157" && \
-    cargo build --locked --release --bin ant && \
+    rustup toolchain install "$ANT_CLI_BUILD_RUST" --profile minimal --no-self-update && \
+    cargo "+$ANT_CLI_BUILD_RUST" build --locked --release --bin ant && \
+    rustup toolchain uninstall "$ANT_CLI_BUILD_RUST" && \
     cp target/release/ant /usr/local/bin/ && \
     cd .. && \
     rm -rf ant-client "${CARGO_HOME}/registry" "${CARGO_HOME}/git" /root/.cache /tmp/*
