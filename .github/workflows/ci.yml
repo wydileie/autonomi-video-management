@@ -83,7 +83,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # Cargo Deny matches registry advisories by source and skips Git and path patches.
+      # Keep this list in sync with [patch.crates-io].
+      - name: Check RustSec for advisories against patched dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api 'repos/RustSec/advisory-db/git/trees/main?recursive=1' |
+            jq -e '
+              if .truncated != false or (any(.tree[]; .path == "crates") | not)
+              then error("Incomplete RustSec advisory index")
+              elif any(.tree[]; .path | startswith("crates/saorsa-transport/") or startswith("crates/self_encryption/"))
+              then error("Review RustSec advisories for patched saorsa-transport or self_encryption")
+              else true end'
       - name: Run cargo-deny
+        if: success() || failure()
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
