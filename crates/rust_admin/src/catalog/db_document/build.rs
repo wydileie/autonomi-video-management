@@ -1,5 +1,5 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -65,13 +65,13 @@ fn catalog_entry(
         description: video_row.try_get("description").ok().flatten(),
         status: STATUS_READY.to_string(),
         created_at: video_row
-            .try_get::<DateTime<Utc>, _>("created_at")
+            .try_get::<UtcTimestamp, _>("created_at")
             .map(|value| value.to_rfc3339())
-            .unwrap_or_else(|_| Utc::now().to_rfc3339()),
+            .unwrap_or_else(|_| UtcTimestamp::now().to_rfc3339()),
         updated_at: video_row
-            .try_get::<DateTime<Utc>, _>("updated_at")
+            .try_get::<UtcTimestamp, _>("updated_at")
             .map(|value| value.to_rfc3339())
-            .unwrap_or_else(|_| Utc::now().to_rfc3339()),
+            .unwrap_or_else(|_| UtcTimestamp::now().to_rfc3339()),
         manifest_address,
         is_public: video_row.try_get::<bool, _>("is_public").unwrap_or(false),
         show_original_filename: false,
@@ -144,7 +144,7 @@ pub(crate) async fn build_catalog_on_connection(
         ));
     }
 
-    let generated_at = Utc::now().to_rfc3339();
+    let generated_at = UtcTimestamp::now().to_rfc3339();
     Ok(PublicCatalogDocument {
         schema_version: CATALOG_SCHEMA_VERSION,
         content_type: CATALOG_CONTENT_TYPE.to_string(),

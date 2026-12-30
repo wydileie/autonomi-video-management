@@ -8,6 +8,7 @@ use crate::metrics::StreamMetrics;
 
 #[derive(Clone)]
 pub(crate) struct AppState {
+    pub(crate) direct_mainnet_playback: bool,
     pub(crate) antd: AntdRestClient,
     pub(crate) catalog_state_path: PathBuf,
     pub(crate) catalog_bootstrap_address: Option<String>,

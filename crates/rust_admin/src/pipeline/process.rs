@@ -1,8 +1,6 @@
 use std::{fs, path::Path as FsPath};
 
 use axum::http::StatusCode;
-use chrono::{Duration, Utc};
-use serde_json::json;
 use sqlx::{QueryBuilder, Sqlite};
 use tracing::{info, instrument};
 use uuid::Uuid;
@@ -125,10 +123,7 @@ pub(crate) async fn process_video_inner(
         tx.commit().await.map_err(db_error)?;
     }
 
-    let mut final_quote = build_final_upload_quote(state, video_id).await?;
-    let expires_at = Utc::now() + Duration::seconds(state.config.final_quote_approval_ttl_seconds);
-    final_quote["approval_expires_at"] = json!(expires_at.to_rfc3339());
-    final_quote["quote_created_at"] = json!(Utc::now().to_rfc3339());
+    let (final_quote, expires_at) = build_final_upload_quote(state, video_id).await?;
     set_awaiting_approval(state, video_id, final_quote, expires_at).await?;
     info!(
         "Video {} is awaiting approval expires_at={}",

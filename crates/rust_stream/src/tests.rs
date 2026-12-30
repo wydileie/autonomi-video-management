@@ -36,6 +36,7 @@ fn test_state_with_antd(catalog_bootstrap_address: Option<&str>, antd_url: &str)
     };
 
     AppState {
+        direct_mainnet_playback: false,
         antd: AntdRestClient::new(antd_url, None).unwrap(),
         catalog_state_path: env::temp_dir().join(format!(
             "rust_stream_missing_catalog_{}.json",
@@ -533,4 +534,59 @@ async fn cache_metrics_reclaim_expired_segments_without_new_uploads() {
     let snapshot = cache.snapshot();
     assert_eq!(snapshot.bytes_resident, 0);
     assert_eq!(snapshot.entries, 0);
+}
+
+#[tokio::test]
+async fn direct_reads_require_public_playlist_opt_in_and_hex_addresses() {
+    let mut state = test_state(Some(TEST_CATALOG_ADDRESS));
+    let mut manifest = ready_manifest();
+    let address = "ab".repeat(32);
+    manifest.variants[0].segments[0].autonomi_address = address.clone();
+    cache_catalog_and_manifest(
+        &state,
+        TEST_CATALOG_ADDRESS,
+        TEST_MANIFEST_ADDRESS,
+        manifest,
+    )
+    .await;
+    let default = hls::build_manifest(&state, "video-1", "720p")
+        .await
+        .unwrap();
+    assert!(!default.contains(&address));
+    state.direct_mainnet_playback = true;
+    assert_eq!(
+        hls::playlist_headers(&state, true)[header::CACHE_CONTROL],
+        "no-store"
+    );
+    let public = hls::build_manifest(&state, "video-1", "720p")
+        .await
+        .unwrap();
+    let tag = format!("#EXT-X-AUTONOMI:{address}\n");
+    assert_eq!(public.matches("#EXT-X-AUTONOMI").count(), 1);
+    assert_eq!(public.replace(&tag, ""), default);
+    let unlisted_response = routes::hls_manifest_by_address(
+        State(state.clone()),
+        Path((TEST_MANIFEST_ADDRESS.into(), "720p".into())),
+    )
+    .await;
+    assert_eq!(
+        unlisted_response.headers()[header::CACHE_CONTROL],
+        "public, max-age=60"
+    );
+    let unlisted = hls::build_manifest_from_address(&state, TEST_MANIFEST_ADDRESS, "720p")
+        .await
+        .unwrap();
+    assert!(!unlisted.contains(&address));
+}
+
+#[test]
+fn direct_reads_fail_closed_without_explicit_mainnet_configuration() {
+    for flag in [false, true] {
+        for network in [None, Some("local"), Some("devnet"), Some("default")] {
+            assert_eq!(
+                direct_reads_enabled(flag, network),
+                matches!((flag, network), (true, Some("default")))
+            );
+        }
+    }
 }

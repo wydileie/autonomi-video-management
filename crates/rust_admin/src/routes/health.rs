@@ -3,13 +3,13 @@ use std::{
     time::{Duration, Instant},
 };
 
+use crate::timestamp::UtcTimestamp;
 use axum::{
     extract::State,
     http::{header, StatusCode},
     response::IntoResponse,
     Json,
 };
-use chrono::{DateTime, Utc};
 use sqlx::Row;
 
 use crate::{
@@ -78,15 +78,10 @@ async fn load_job_metrics_uncached(state: &AppState) -> Option<JobMetricsSnapsho
     .ok()?;
 
     let oldest_queued_age_seconds = row
-        .try_get::<Option<DateTime<Utc>>, _>("oldest_queued_created_at")
+        .try_get::<Option<UtcTimestamp>, _>("oldest_queued_created_at")
         .ok()
         .flatten()
-        .map(|created_at| {
-            Utc::now()
-                .signed_duration_since(created_at)
-                .num_seconds()
-                .max(0) as u64
-        })
+        .map(|created_at| (UtcTimestamp::now() - created_at).whole_seconds().max(0) as u64)
         .unwrap_or(0);
 
     Some(JobMetricsSnapshot {

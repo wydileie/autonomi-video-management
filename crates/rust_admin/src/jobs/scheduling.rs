@@ -1,4 +1,4 @@
-use chrono::Utc;
+use crate::timestamp::UtcTimestamp;
 use tracing::info;
 use uuid::Uuid;
 
@@ -37,7 +37,7 @@ async fn enqueue_video_job(
     // Recovery of an approved upload must requeue its original job instead:
     // gateway payment leases bind the approval permanently to that job identity.
     let job_id = Uuid::new_v4();
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let result = sqlx::query(
         r#"
         INSERT INTO video_jobs (id, job_kind, video_id, status, max_attempts, run_after)
@@ -76,7 +76,7 @@ async fn enqueue_video_job(
 
 pub(super) async fn enqueue_catalog_publish_job(state: &AppState) -> Result<(), ApiError> {
     let job_id = Uuid::new_v4();
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let result = sqlx::query(
         r#"
         INSERT INTO video_jobs (id, job_kind, video_id, status, max_attempts, run_after)

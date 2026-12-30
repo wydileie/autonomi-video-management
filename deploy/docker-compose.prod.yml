@@ -131,6 +131,8 @@ services:
       ANTD_URL: "http://antd:8082"
       ANTD_INTERNAL_TOKEN: !reset null
       ANTD_INTERNAL_TOKEN_FILE: /run/secrets/antd_read_token
+      ANTD_NETWORK: "${PROD_ANTD_NETWORK:-default}"
+      DIRECT_MAINNET_PLAYBACK: "${DIRECT_MAINNET_PLAYBACK:-false}"
     secrets:
       - antd_read_token
     deploy:

@@ -3,7 +3,7 @@ use std::{
     path::{Path as FsPath, PathBuf},
 };
 
-use chrono::Utc;
+use crate::timestamp::UtcTimestamp;
 use serde_json::Value;
 use sqlx::Row;
 use tracing::{info, warn};
@@ -22,7 +22,7 @@ pub(crate) async fn recover_interrupted_jobs(state: AppState) -> anyhow::Result<
     crate::catalog::payments::restore_snapshot(&state)
         .await
         .map_err(|e| anyhow::anyhow!(e.detail))?;
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let reset_jobs = sqlx::query(
         r#"
         UPDATE video_jobs

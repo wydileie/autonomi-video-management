@@ -1,5 +1,5 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use sqlx::{sqlite::SqliteRow, Row};
 use uuid::Uuid;
 
@@ -158,13 +158,13 @@ pub(crate) async fn build_manifest_from_db(
             .flatten(),
         status: STATUS_READY.to_string(),
         created_at: video_row
-            .try_get::<DateTime<Utc>, _>("created_at")
+            .try_get::<UtcTimestamp, _>("created_at")
             .map(|value| value.to_rfc3339())
-            .unwrap_or_else(|_| Utc::now().to_rfc3339()),
+            .unwrap_or_else(|_| UtcTimestamp::now().to_rfc3339()),
         updated_at: video_row
-            .try_get::<DateTime<Utc>, _>("updated_at")
+            .try_get::<UtcTimestamp, _>("updated_at")
             .map(|value| value.to_rfc3339())
-            .unwrap_or_else(|_| Utc::now().to_rfc3339()),
+            .unwrap_or_else(|_| UtcTimestamp::now().to_rfc3339()),
         show_original_filename: false,
         show_manifest_address: video_row
             .try_get::<bool, _>("show_manifest_address")

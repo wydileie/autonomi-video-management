@@ -1,10 +1,11 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use chrono::{DateTime, Duration, Utc};
 use jsonwebtoken::{encode, Algorithm, EncodingKey, Header};
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use time::Duration;
 use uuid::Uuid;
 
 use crate::{errors::ApiError, AppState};
@@ -23,25 +24,25 @@ pub(crate) struct Claims {
 
 pub(crate) struct IssuedAccessToken {
     pub(crate) token: String,
-    pub(crate) expires_at: DateTime<Utc>,
+    pub(crate) expires_at: UtcTimestamp,
 }
 
 pub(crate) struct IssuedRefreshToken {
     pub(crate) session_id: Uuid,
     pub(crate) token: String,
     pub(crate) token_hash: String,
-    pub(crate) expires_at: DateTime<Utc>,
+    pub(crate) expires_at: UtcTimestamp,
 }
 
 pub(crate) fn issue_access_token(state: &AppState) -> Result<IssuedAccessToken, ApiError> {
-    let issued_at = Utc::now();
+    let issued_at = UtcTimestamp::now();
     let expires_at = issued_at + Duration::hours(state.config.admin_auth_ttl_hours);
     let token = encode(
         &Header::new(Algorithm::HS256),
         &Claims {
             sub: state.config.admin_username.clone(),
-            exp: expires_at.timestamp() as usize,
-            iat: Some(issued_at.timestamp() as usize),
+            exp: expires_at.unix_timestamp() as usize,
+            iat: Some(issued_at.unix_timestamp() as usize),
             jti: Some(Uuid::new_v4().to_string()),
         },
         &EncodingKey::from_secret(state.config.admin_auth_secret.as_bytes()),
@@ -53,7 +54,8 @@ pub(crate) fn issue_access_token(state: &AppState) -> Result<IssuedAccessToken, 
 pub(crate) fn new_refresh_token(state: &AppState) -> IssuedRefreshToken {
     let token = generate_refresh_token();
     let token_hash = refresh_token_hash(&token);
-    let expires_at = Utc::now() + Duration::hours(state.config.admin_refresh_token_ttl_hours());
+    let expires_at =
+        UtcTimestamp::now() + Duration::hours(state.config.admin_refresh_token_ttl_hours());
     IssuedRefreshToken {
         session_id: Uuid::new_v4(),
         token,

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { directAddress, directPlayback } from "./directPlayback";
 import type Hls from "hls.js";
 
 import { RESUME_DURATION_TOLERANCE_SECONDS } from "../constants";
@@ -29,6 +30,17 @@ interface PlaybackState {
  * logic is timing-sensitive; treat it as behavior, not style.
  */
 export function useHlsPlayer(videoRef: RefObject<HTMLVideoElement | null>, src: string) {
+  const [transport, setTransport] = useState({
+    src,
+    available: false,
+    direct: false,
+    fallback: false,
+  });
+  // Consent lasts only for this continuous viewing of one rendition.
+  if (transport.src !== src) {
+    setTransport({ src, available: false, direct: false, fallback: false });
+  }
+  const { direct, available, fallback } = transport;
   const hlsRef = useRef<Hls | null>(null);
   const playbackStateRef = useRef<PlaybackState>({ currentTime: 0, shouldResume: false });
   const playbackIntentRef = useRef(false);
@@ -239,7 +251,13 @@ export function useHlsPlayer(videoRef: RefObject<HTMLVideoElement | null>, src: 
         if (Hls.isSupported()) {
           let mediaRecoveryAttempts = 0;
           let networkRecoveryAttempts = 0;
+          const session = direct
+            ? directPlayback(() => {
+                if (active) setTransport((current) => ({ ...current, fallback: true }));
+              })
+            : undefined;
           const hls = new Hls({
+            ...(session && { fLoader: session.SegmentLoader }),
             enableWorker: true,
             ...HLS_RETRY_CONFIG,
             autoStartLoad: resumeAt > 0 ? false : true,
@@ -247,6 +265,13 @@ export function useHlsPlayer(videoRef: RefObject<HTMLVideoElement | null>, src: 
             startPosition: resumeAt > 0 ? resumeAt : -1,
           });
           hlsRef.current = hls;
+          if (window.isSecureContext && typeof RTCPeerConnection !== "undefined") {
+            hls.on(Hls.Events.LEVEL_LOADED, (_, { details }) => {
+              if (!active) return;
+              const offered = details.fragments.some((f) => directAddress(f.tagList));
+              setTransport((current) => ({ ...current, available: offered }));
+            });
+          }
           hls.loadSource(src);
           hls.attachMedia(video);
           video.addEventListener("canplay", finishRestore);
@@ -313,6 +338,7 @@ export function useHlsPlayer(videoRef: RefObject<HTMLVideoElement | null>, src: 
             video.removeEventListener("stalled", recoverHlsPlayback);
             video.removeEventListener("waiting", recoverHlsPlayback);
             hls.destroy();
+            session?.close();
             hlsRef.current = null;
           };
           return;
@@ -334,7 +360,18 @@ export function useHlsPlayer(videoRef: RefObject<HTMLVideoElement | null>, src: 
       cleanupPlayback();
       hlsRef.current = null;
     };
-  }, [capturePlaybackStateFromVideo, src, videoRef]);
+  }, [capturePlaybackStateFromVideo, src, videoRef, direct]);
 
-  return { playbackError, capturePlaybackState, playbackIntentRef };
+  return {
+    playbackError,
+    capturePlaybackState,
+    playbackIntentRef,
+    direct,
+    available,
+    fallback,
+    toggleDirect: () => {
+      capturePlaybackState();
+      setTransport({ src, available, direct: !direct, fallback: false });
+    },
+  };
 }

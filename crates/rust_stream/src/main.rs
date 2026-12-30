@@ -32,6 +32,14 @@ mod models;
 mod routes;
 mod state;
 
+fn direct_reads_enabled(opt_in: bool, network: Option<&str>) -> bool {
+    if opt_in && network != Some("default") {
+        tracing::warn!("Ignoring DIRECT_MAINNET_PLAYBACK outside the default Autonomi network");
+        return false;
+    }
+    opt_in
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     if autvid_common::run_healthcheck_from_args(env::args())? {
@@ -59,6 +67,10 @@ async fn main() -> anyhow::Result<()> {
     let antd = AntdRestClient::new(&antd_url, antd_internal_token)?;
 
     let state = AppState {
+        direct_mainnet_playback: direct_reads_enabled(
+            autvid_common::bool_from_env("DIRECT_MAINNET_PLAYBACK", false)?,
+            env::var("ANTD_NETWORK").ok().as_deref(),
+        ),
         antd,
         catalog_state_path,
         catalog_bootstrap_address,

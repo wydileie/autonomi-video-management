@@ -1,5 +1,6 @@
 //! Catalog-only publication shares the media payment and lease contract.
 use super::{db_document::build_all_catalog_from_db, state_file::write_catalog_state};
+use crate::timestamp::UtcTimestamp;
 use crate::{
     db::{begin_fenced, begin_immediate, db_error, execute_fenced},
     errors::ApiError,
@@ -10,7 +11,6 @@ use crate::{
 use autvid_common::payments::{
     amount, content_digest, ApprovedContent, ContentQuote, PaymentApproval,
 };
-use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sqlx::Row;
@@ -82,8 +82,11 @@ pub(crate) async fn prepare(state: &AppState) -> Result<(), ApiError> {
         quote_id: Uuid::new_v4().to_string(),
         network: network.clone(),
         content_digest: content_digest(&network, &contents).map_err(payment_api)?,
-        expires_at: Utc::now().timestamp()
-            + state.config.final_quote_approval_ttl_seconds.min(86_400),
+        expires_at: UtcTimestamp::now().unix_timestamp()
+            + state
+                .config
+                .final_quote_approval_ttl_seconds
+                .min(PaymentApproval::MAX_TTL_SECONDS),
         max_storage_atto: sum(false)?,
         max_gas_wei: sum(true)?,
         contents,
@@ -106,7 +109,7 @@ pub(crate) async fn prepare(state: &AppState) -> Result<(), ApiError> {
     sqlx::query("INSERT INTO catalog_approvals(id,plan,state,created_at) VALUES($1,$2,'draft',$3)")
         .bind(&plan.approval.quote_id)
         .bind(serde_json::to_string(&plan).map_err(payment_api)?)
-        .bind(Utc::now())
+        .bind(UtcTimestamp::now())
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
@@ -161,7 +164,7 @@ pub(crate) async fn approve(state: &AppState, request: ApprovalRequest) -> Resul
         .await
         .map_err(db_error)?;
     sqlx::query("INSERT INTO video_jobs(id,job_kind,status,max_attempts,run_after,payment_quote_id) VALUES($1,'finalize_catalog','queued',$2,$3,$4)")
-        .bind(Uuid::new_v4()).bind(state.config.catalog_publish_job_max_attempts).bind(Utc::now()).bind(&request.quote_id).execute(&mut *tx).await.map_err(db_error)?;
+        .bind(Uuid::new_v4()).bind(state.config.catalog_publish_job_max_attempts).bind(UtcTimestamp::now()).bind(&request.quote_id).execute(&mut *tx).await.map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
     state
         .job_notify_tx
@@ -291,7 +294,7 @@ pub(crate) async fn resume(state: &AppState) -> Result<(), ApiError> {
         .fetch_optional(&mut *tx).await.map_err(db_error)?;
     let id = id.ok_or_else(|| payment_api("No paused catalog publication is available"))?;
     let resumed = sqlx::query("UPDATE video_jobs SET status='queued',run_after=$1,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,max_attempts=MAX(max_attempts,attempts+1),updated_at=$1 WHERE id=(SELECT id FROM video_jobs WHERE payment_quote_id=$2 AND job_kind='finalize_catalog' AND status='failed' ORDER BY created_at DESC,id DESC LIMIT 1)")
-        .bind(Utc::now()).bind(&id).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
+        .bind(UtcTimestamp::now()).bind(&id).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
     if resumed != 1 {
         return Err(payment_api(
             "The original catalog job is unavailable; reconcile its payment journal",

@@ -37,13 +37,15 @@ pub fn content_digest(network: &str, contents: &[ApprovedContent]) -> anyhow::Re
 }
 
 impl PaymentApproval {
+    pub const MAX_TTL_SECONDS: i64 = 86_400;
+
     pub fn validate(&self, now: i64, network: &str) -> anyhow::Result<()> {
         anyhow::ensure!(
             self.network == network && !network.is_empty() && network.len() <= 512,
             "approval network changed"
         );
         anyhow::ensure!(
-            self.expires_at > now && self.expires_at <= now.saturating_add(86_400),
+            self.expires_at > now && self.expires_at <= now.saturating_add(Self::MAX_TTL_SECONDS),
             "approval expired or exceeds one day"
         );
         anyhow::ensure!(
@@ -82,6 +84,34 @@ impl PaymentApproval {
         self.contents.iter().any(|item| {
             item.sha256 == sha256 && item.byte_size == byte_size && item.payment_mode == mode
         })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ContentQuote {
+    pub cost: String,
+    pub estimated_gas_cost_wei: String,
+    pub file_size: u64,
+    pub chunk_count: usize,
+    pub payment_mode: String,
+    pub address: String,
+    pub content_sha256: String,
+    pub network: String,
+    pub confidence: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PaymentLease {
+    pub quote_id: String,
+    pub job_id: String,
+    pub owner: String,
+    pub generation: i32,
+    pub expires_at: i64,
+}
+impl PaymentLease {
+    pub fn key(&self) -> String {
+        format!("{}:{}:{}", self.job_id, self.owner, self.generation)
     }
 }
 
@@ -125,33 +155,5 @@ mod tests {
         assert!(!approval.permits(&"a".repeat(64), 3, "merkle"));
         approval.contents[0].sha256 = "b".repeat(64);
         assert!(approval.validate(99, "chain:1").is_err());
-    }
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-pub struct ContentQuote {
-    pub cost: String,
-    pub estimated_gas_cost_wei: String,
-    pub file_size: u64,
-    pub chunk_count: usize,
-    pub payment_mode: String,
-    pub address: String,
-    pub content_sha256: String,
-    pub network: String,
-    pub confidence: String,
-}
-
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PaymentLease {
-    pub quote_id: String,
-    pub job_id: String,
-    pub owner: String,
-    pub generation: i32,
-    pub expires_at: i64,
-}
-impl PaymentLease {
-    pub fn key(&self) -> String {
-        format!("{}:{}:{}", self.job_id, self.owner, self.generation)
     }
 }

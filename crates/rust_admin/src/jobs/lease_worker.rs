@@ -1,9 +1,10 @@
 use std::{path::PathBuf, sync::atomic::Ordering, time::Duration as StdDuration};
 
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::{DateTime, Duration, Utc};
 use futures_util::FutureExt;
 use sqlx::Row;
+use time::Duration;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio::time::sleep;
@@ -128,7 +129,7 @@ pub(super) async fn acquire_next_job(
     state: &AppState,
     worker_id: &str,
 ) -> Result<Option<LeasedJob>, ApiError> {
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let lease_expires_at = now + Duration::seconds(state.config.admin_job_lease_seconds);
     let row = sqlx::query(
         r#"
@@ -168,11 +169,8 @@ pub(super) async fn acquire_next_job(
         return Ok(None);
     };
     let id: Uuid = row.try_get("id").map_err(db_error)?;
-    let run_after: DateTime<Utc> = row.try_get("run_after").unwrap_or(now);
-    let pickup_latency_ms = now
-        .signed_duration_since(run_after)
-        .num_milliseconds()
-        .max(0) as u64;
+    let run_after: UtcTimestamp = row.try_get("run_after").unwrap_or(now);
+    let pickup_latency_ms = (now - run_after).whole_milliseconds().max(0) as u64;
     state
         .metrics
         .record_job_pickup_latency(StdDuration::from_millis(pickup_latency_ms));
@@ -332,7 +330,7 @@ async fn run_catalog_publish_job(state: &AppState) -> Result<(), ApiError> {
 
 #[instrument(skip(state, job), fields(job_id = %job.id))]
 pub(super) async fn mark_job_succeeded(state: &AppState, job: &LeasedJob) -> Result<(), ApiError> {
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let mut tx = crate::db::begin_immediate(&state.pool).await?;
     let updated = sqlx::query(
         r#"
@@ -393,7 +391,7 @@ pub(super) async fn mark_job_interrupted(
     job_id: Uuid,
     worker_id: &str,
 ) -> Result<(), ApiError> {
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     sqlx::query(
         r#"
         UPDATE video_jobs
@@ -436,7 +434,7 @@ pub(super) async fn mark_job_failed(
     let final_failure = job.attempts >= job.max_attempts || recovery || approval;
     if final_failure {
         let mut tx = crate::db::begin_immediate(&state.pool).await?;
-        let now = Utc::now();
+        let now = UtcTimestamp::now();
         let updated = sqlx::query(
             r#"
             UPDATE video_jobs
@@ -528,7 +526,7 @@ pub(super) async fn mark_job_failed(
     }
 
     let delay_seconds = job_retry_delay_seconds(job.attempts);
-    let run_after = Utc::now() + Duration::seconds(delay_seconds);
+    let run_after = UtcTimestamp::now() + Duration::seconds(delay_seconds);
     sqlx::query(
         r#"
         UPDATE video_jobs
@@ -545,7 +543,7 @@ pub(super) async fn mark_job_failed(
     .bind(run_after)
     .bind(&detail)
     .bind(job.id)
-    .bind(Utc::now())
+    .bind(UtcTimestamp::now())
     .bind(&job.lease_owner)
     .bind(job.attempts)
     .execute(&state.pool)
@@ -560,7 +558,7 @@ pub(super) async fn mark_job_failed(
 
 /// `attempts` increases on every claim of this immutable job ID and fences old owners.
 pub(super) async fn renew_lease(state: &AppState, job: &LeasedJob) -> Result<bool, ApiError> {
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     Ok(sqlx::query("UPDATE video_jobs SET lease_expires_at=$1, updated_at=$2 WHERE id=$3 AND status='running' AND lease_owner=$4 AND attempts=$5 AND lease_expires_at > $2")
         .bind(now + Duration::seconds(state.config.admin_job_lease_seconds)).bind(now)
         .bind(job.id).bind(&job.lease_owner).bind(job.attempts)
@@ -600,7 +598,7 @@ async fn update_payment_lease(
         return Ok(None);
     }
     let row = sqlx::query("SELECT COALESCE(j.payment_quote_id,v.approved_quote_id) AS approved_quote_id,j.lease_expires_at FROM video_jobs j LEFT JOIN videos v ON v.id=j.video_id WHERE j.id=$1 AND j.status='running' AND j.lease_owner=$2 AND j.attempts=$3 AND j.lease_expires_at>$4")
-        .bind(job.id).bind(&job.lease_owner).bind(job.attempts).bind(Utc::now()).fetch_optional(&state.pool).await.map_err(db_error)?
+        .bind(job.id).bind(&job.lease_owner).bind(job.attempts).bind(UtcTimestamp::now()).fetch_optional(&state.pool).await.map_err(db_error)?
         .ok_or_else(||ApiError::new(StatusCode::CONFLICT,"Job lease ownership lost before payment activation"))?;
     let Some(quote_id) = row
         .try_get::<Option<String>, _>("approved_quote_id")
@@ -614,9 +612,9 @@ async fn update_payment_lease(
         owner: job.lease_owner.clone(),
         generation: job.attempts,
         expires_at: row
-            .try_get::<DateTime<Utc>, _>("lease_expires_at")
+            .try_get::<UtcTimestamp, _>("lease_expires_at")
             .map_err(db_error)?
-            .timestamp(),
+            .unix_timestamp(),
     };
     state
         .antd
@@ -630,15 +628,6 @@ async fn run_quote_video_job(state: &AppState, id: Option<Uuid>) -> Result<(), A
     let id = id
         .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Quote job has no video"))?
         .to_string();
-    let mut quote = crate::pipeline::build_final_upload_quote(state, &id).await?;
-    let expiry = DateTime::from_timestamp(
-        quote["approval"]["expires_at"]
-            .as_i64()
-            .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Quote expiry missing"))?,
-        0,
-    )
-    .ok_or_else(|| ApiError::new(StatusCode::CONFLICT, "Invalid expiry"))?;
-    quote["approval_expires_at"] = serde_json::json!(expiry.to_rfc3339());
-    quote["quote_created_at"] = serde_json::json!(Utc::now().to_rfc3339());
+    let (quote, expiry) = crate::pipeline::build_final_upload_quote(state, &id).await?;
     crate::db::set_awaiting_approval(state, &id, quote, expiry).await
 }

@@ -1,5 +1,5 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 use uuid::Uuid;
@@ -39,7 +39,7 @@ pub(crate) async fn begin_fenced(state: &AppState) -> Result<Transaction<'_, Sql
     let mut tx = begin_immediate(&state.pool).await?;
     if let Some(lease) = &state.active_job {
         let owns: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM video_jobs WHERE id=$1 AND lease_owner=$2 AND attempts=$3 AND status='running' AND lease_expires_at > $4)")
-            .bind(lease.id).bind(&lease.owner).bind(lease.generation).bind(Utc::now())
+            .bind(lease.id).bind(&lease.owner).bind(lease.generation).bind(UtcTimestamp::now())
             .fetch_one(&mut *tx).await.map_err(db_error)?;
         if !owns {
             return Err(ApiError::new(
@@ -68,7 +68,7 @@ pub(crate) async fn set_status(
     error_message: Option<&str>,
 ) -> Result<(), ApiError> {
     let video_uuid = parse_video_uuid(video_id)?;
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     crate::db::execute_fenced(
         state,
         sqlx::query(
@@ -91,10 +91,10 @@ pub(crate) async fn set_awaiting_approval(
     state: &AppState,
     video_id: &str,
     final_quote: Value,
-    expires_at: DateTime<Utc>,
+    expires_at: UtcTimestamp,
 ) -> Result<(), ApiError> {
     let video_uuid = parse_video_uuid(video_id)?;
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     crate::db::execute_fenced(
         state,
         sqlx::query(

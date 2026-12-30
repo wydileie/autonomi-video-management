@@ -1,5 +1,5 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use sqlx::{sqlite::SqliteRow, Row};
 use uuid::Uuid;
@@ -100,10 +100,10 @@ pub(crate) async fn db_video_to_out(
         });
     }
 
-    let created_at: DateTime<Utc> = row.try_get("created_at").map_err(db_error)?;
-    let final_quote_created_at: Option<DateTime<Utc>> =
+    let created_at: UtcTimestamp = row.try_get("created_at").map_err(db_error)?;
+    let final_quote_created_at: Option<UtcTimestamp> =
         row.try_get("final_quote_created_at").ok().flatten();
-    let approval_expires_at: Option<DateTime<Utc>> =
+    let approval_expires_at: Option<UtcTimestamp> =
         row.try_get("approval_expires_at").ok().flatten();
     let catalog_address = row
         .try_get::<Option<String>, _>("catalog_address")

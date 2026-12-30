@@ -87,13 +87,14 @@ mod db_tests {
         sync::{atomic::AtomicU64, Arc},
     };
 
+    use crate::timestamp::UtcTimestamp;
     use axum::http::HeaderValue;
-    use chrono::{Duration, Utc};
     use serde_json::json;
     use sqlx::{
         sqlite::{SqliteConnectOptions, SqlitePoolOptions},
         Row, SqlitePool,
     };
+    use time::Duration;
     use tokio::sync::{Mutex, Semaphore};
     use uuid::Uuid;
 
@@ -399,7 +400,7 @@ mod db_tests {
             "#,
         )
         .bind(first.id)
-        .bind(Utc::now() - Duration::seconds(1))
+        .bind(UtcTimestamp::now() + Duration::seconds(-1))
         .execute(&state.pool)
         .await
         .unwrap();
@@ -480,7 +481,7 @@ mod db_tests {
             .unwrap()
             .is_none());
         assert!(row
-            .try_get::<Option<chrono::DateTime<chrono::Utc>>, _>("lease_expires_at")
+            .try_get::<Option<UtcTimestamp>, _>("lease_expires_at")
             .unwrap()
             .is_none());
         assert_eq!(
@@ -529,7 +530,7 @@ mod db_tests {
 
         sqlx::query("UPDATE video_jobs SET run_after=$2 WHERE id=$1")
             .bind(first.id)
-            .bind(Utc::now())
+            .bind(UtcTimestamp::now())
             .execute(&state.pool)
             .await
             .unwrap();
@@ -718,9 +719,9 @@ mod db_tests {
         let root_dir = std::env::temp_dir().join(format!("autvid_db_jobs_{}", Uuid::new_v4()));
         let state = test_state(db.pool.clone(), &root_dir);
         sqlx::query("INSERT INTO catalog_approvals(id,plan,state,created_at) VALUES('quote','{}','uploading',$1)")
-            .bind(Utc::now()).execute(&state.pool).await.unwrap();
+            .bind(UtcTimestamp::now()).execute(&state.pool).await.unwrap();
         sqlx::query("INSERT INTO video_jobs(id,job_kind,status,max_attempts,run_after,payment_quote_id) VALUES($1,'finalize_catalog','queued',2,$2,'quote')")
-            .bind(Uuid::new_v4()).bind(Utc::now()).execute(&state.pool).await.unwrap();
+            .bind(Uuid::new_v4()).bind(UtcTimestamp::now()).execute(&state.pool).await.unwrap();
         let job = acquire_next_job(&state, "worker-a").await.unwrap().unwrap();
         mark_job_failed(&state, &job,
             "payment_recovery_required: budget changed after storage payment intent; approval_required: aggregate spending cap exceeded")
@@ -766,8 +767,8 @@ mod db_tests {
         .bind(Uuid::new_v4())
         .bind(JOB_KIND_PUBLISH_CATALOG)
         .bind(JOB_STATUS_RUNNING)
-        .bind(Utc::now() - Duration::seconds(1))
-        .bind(Utc::now())
+        .bind(UtcTimestamp::now() + Duration::seconds(-1))
+        .bind(UtcTimestamp::now())
         .execute(&state.pool)
         .await
         .unwrap();
