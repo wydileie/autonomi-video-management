@@ -38,8 +38,7 @@ jobs:
             autvid-devcontainer:ci bash -lc '
               set -euo pipefail
               cd /workspace
-              python3 scripts/check-runtime-versions.py
-              python3 -c "import json, subprocess; p=json.load(open(\"deploy/versions.json\")); assert subprocess.check_output([\"node\", \"--version\"], text=True).strip() == \"v\" + p[\"node\"]; assert subprocess.check_output([\"rustc\", \"--version\"], text=True).split()[1] == p[\"rust\"]"
+              python3 scripts/check-runtime-versions.py --installed
               npm --version
               python3 -m pip check
               python3 -c "import git; print(git.__version__)"

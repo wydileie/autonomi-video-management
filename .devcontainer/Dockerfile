@@ -60,7 +60,8 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
 
 # Install GitHub CLI from the official apt repository so PR/review workflows
-# are available after every devcontainer rebuild.
+# are available after every devcontainer rebuild. Upgrade system packages
+# before adding NodeSource to keep the reviewed Node.js version intact.
 RUN mkdir -p -m 755 /etc/apt/keyrings \
 && curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
   > /etc/apt/keyrings/githubcli-archive-keyring.gpg \
@@ -68,6 +69,7 @@ RUN mkdir -p -m 755 /etc/apt/keyrings \
 && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
   > /etc/apt/sources.list.d/github-cli.list \
 && apt-get update \
+&& apt-get upgrade -y \
 && apt-get install -y --no-install-recommends gh \
 && apt-get clean \
 && rm -rf /var/lib/apt/lists/* /var/cache/apt/*
@@ -178,8 +180,7 @@ WORKDIR /workspace
 
 # Refresh inherited development utilities as well as application dependencies.
 # The Python devcontainer base includes optional formatter/tool virtualenvs.
-RUN apt-get update && apt-get upgrade -y \
- && npm install -g npm@12.2.1 \
+RUN npm install -g npm@12.2.1 \
  && python3 -m pip install --no-cache-dir --upgrade pip==26.2.2 setuptools==84.2.1 wheel==0.48.0 GitPython==3.2.1 \
  && for python in /usr/local/py-utils/venvs/*/bin/python; do \
       [ ! -x "$python" ] || python3 -m pip --python "$python" install --no-cache-dir --upgrade pip==26.2.2 setuptools==84.2.1 wheel==0.48.0; \

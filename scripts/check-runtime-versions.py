@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 import tomllib
 
@@ -80,6 +81,13 @@ for name, value in pins['images'].items():
             errors.append(f'{path.name}: {name} differs from reviewed pin')
 require('crates/antd_service/src/routes/health.rs', pins['gateway_protocol'])
 require('crates/rust_admin/src/antd_client.rs', pins['gateway_protocol'])
+if '--installed' in sys.argv:
+    for command, name in (('node', 'node'), ('rustc', 'rust')):
+        output = subprocess.check_output([command, '--version'], text=True).strip()
+        actual = output.split()[1] if command == 'rustc' else output.removeprefix('v')
+        print(f'{command}: {actual}')
+        if actual != pins[name]:
+            errors.append(f'{command}: expected {pins[name]}, got {actual}')
 if errors:
     print('\n'.join(errors), file=sys.stderr)
     sys.exit(1)
