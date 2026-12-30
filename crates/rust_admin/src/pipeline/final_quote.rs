@@ -1,5 +1,6 @@
 //! Quotes are prepared from actual content. Frozen metadata makes the reviewed
 //! digest reproducible without depending on upload completion times or prices.
+use crate::timestamp::UtcTimestamp;
 use crate::{
     catalog::db_document::{
         build_all_catalog_from_db, build_catalog_entry_from_db, build_manifest_from_db,
@@ -14,7 +15,6 @@ use autvid_common::payments::{
     amount, content_digest, ApprovedContent, ContentQuote, PaymentApproval,
 };
 use axum::http::StatusCode;
-use chrono::Utc;
 use futures_util::{stream, StreamExt, TryStreamExt};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -132,7 +132,7 @@ pub(crate) async fn build_final_upload_quote(
         .await?;
 
     let mut manifest = build_manifest_from_db(state, video_id, true).await?;
-    manifest.updated_at = Utc::now().to_rfc3339();
+    manifest.updated_at = UtcTimestamp::now().to_rfc3339();
     for file in &files {
         if let Some(id) = file.variant_id {
             let segment = manifest
@@ -230,14 +230,14 @@ pub(crate) async fn build_final_upload_quote(
         quote_id: Uuid::new_v4().to_string(),
         content_digest: content_digest(&network, &contents).map_err(payment_api)?,
         network,
-        expires_at: Utc::now().timestamp()
+        expires_at: UtcTimestamp::now().unix_timestamp()
             + state.config.final_quote_approval_ttl_seconds.min(86_400),
         max_storage_atto: storage.clone(),
         max_gas_wei: gas.clone(),
         contents,
     };
     approval
-        .validate(Utc::now().timestamp(), &approval.network)
+        .validate(UtcTimestamp::now().unix_timestamp(), &approval.network)
         .map_err(payment_api)?;
     let variants = manifest.variants.iter().map(|v| {
         let quoted = files.iter().filter(|f| f.variant_id.is_some_and(|id| id.to_string()==v.id)).map(|f| &f.quote).collect::<Vec<_>>();

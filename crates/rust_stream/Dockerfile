@@ -8,6 +8,7 @@ COPY vendor/ vendor/
 ARG TARGETARCH
 # Share cached dependencies across service builds while keeping source patches real.
 RUN --mount=type=cache,id=autvid-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=autvid-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=autvid-rust-${TARGETARCH},target=/app/target,sharing=locked \
     cargo build --locked --release -p rust_stream && mkdir -p /out && cp /app/target/release/rust_stream /out/
 

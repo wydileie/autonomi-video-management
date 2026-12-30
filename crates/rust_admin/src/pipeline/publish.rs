@@ -35,7 +35,10 @@ pub(crate) async fn upload_approved_video_inner(
         ));
     }
     plan.approval
-        .validate(chrono::Utc::now().timestamp(), &plan.approval.network)
+        .validate(
+            time::OffsetDateTime::now_utc().unix_timestamp(),
+            &plan.approval.network,
+        )
         .map_err(payment_api)?;
     check_catalog(state, &plan, video_id).await?;
     // Check every file before the first payment; the gateway checks its streamed bytes

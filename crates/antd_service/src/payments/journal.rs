@@ -1,11 +1,11 @@
 use std::path::Path;
 
 use autvid_common::payments::{amount, PaymentApproval, PaymentLease};
-use chrono::Utc;
 use sqlx::{
     sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous},
     Row, SqlitePool,
 };
+use time::OffsetDateTime;
 
 pub(super) struct Journal {
     _process_lock: std::fs::File,
@@ -120,18 +120,18 @@ impl Journal {
         // Preparation can be repeated only when the journal proves that signing
         // never reserved a transaction. Paid SDK handles cannot survive a restart.
         sqlx::query("UPDATE payment_uploads SET state='retryable', detail='Unpaid preparation/storage interrupted before any transaction reservation', updated_at=$1 WHERE state IN ('preparing','partial') AND NOT EXISTS(SELECT 1 FROM payment_transactions t WHERE t.upload_id=payment_uploads.id)")
-            .bind(Utc::now().timestamp()).execute(&self.pool).await?;
+            .bind(OffsetDateTime::now_utc().unix_timestamp()).execute(&self.pool).await?;
         // Preserve every reservation and pause paid/uncertain work. Settled receipts
         // alone do not reconstruct the SDK material needed to finish storage.
         sqlx::query("UPDATE payment_uploads SET state='payment_recovery_required', detail='Gateway restarted; retained SDK payment material must be reconciled', updated_at=$1 WHERE state IN ('preparing','paying','partial')")
-            .bind(Utc::now().timestamp()).execute(&self.pool).await?;
+            .bind(OffsetDateTime::now_utc().unix_timestamp()).execute(&self.pool).await?;
         sqlx::query("UPDATE payment_approvals SET state='paused' WHERE id IN (SELECT approval_id FROM payment_uploads WHERE state='payment_recovery_required')")
             .execute(&self.pool).await?;
         Ok(())
     }
 
     pub(super) async fn approve(&self, approval: &PaymentApproval) -> anyhow::Result<()> {
-        approval.validate(Utc::now().timestamp(), &self.network)?;
+        approval.validate(OffsetDateTime::now_utc().unix_timestamp(), &self.network)?;
         let definition = serde_json::to_string(approval)?;
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let existing: Option<String> =
@@ -165,7 +165,7 @@ impl Journal {
     ) -> anyhow::Result<bool> {
         let mut tx = self.pool.begin_with("BEGIN IMMEDIATE").await?;
         let valid: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM payment_leases WHERE approval_id=$1 AND job_id || ':' || owner || ':' || generation=$2 AND expires_at>$3) AND NOT EXISTS(SELECT 1 FROM payment_controls WHERE key='restore_reconciliation_required' AND value='1')")
-            .bind(approval_id).bind(lease_key).bind(Utc::now().timestamp()).fetch_one(&mut *tx).await?;
+            .bind(approval_id).bind(lease_key).bind(OffsetDateTime::now_utc().unix_timestamp()).fetch_one(&mut *tx).await?;
         anyhow::ensure!(
             valid,
             "payment_recovery_required: cannot revoke without the current execution lease"
@@ -205,19 +205,19 @@ impl Journal {
             .await?;
         let approval: PaymentApproval = serde_json::from_str(row.try_get("definition")?)?;
         require_open_approval(row.try_get("state")?)?;
-        approval.validate(Utc::now().timestamp(), &self.network)?;
+        approval.validate(OffsetDateTime::now_utc().unix_timestamp(), &self.network)?;
         anyhow::ensure!(
             approval.permits(sha256, size, mode),
             "approval_required: content or payment mode changed"
         );
         let valid: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM payment_leases WHERE approval_id=$1 AND job_id || ':' || owner || ':' || generation=$2 AND expires_at>$3)")
-            .bind(approval_id).bind(lease_key).bind(Utc::now().timestamp()).fetch_one(&mut *tx).await?;
+            .bind(approval_id).bind(lease_key).bind(OffsetDateTime::now_utc().unix_timestamp()).fetch_one(&mut *tx).await?;
         anyhow::ensure!(
             valid,
             "payment_recovery_required: payment execution lease lost"
         );
         let inserted = sqlx::query("INSERT INTO payment_uploads(id, approval_id, sha256, state, updated_at, lease_key) VALUES($1,$2,$3,'preparing',$4,$5) ON CONFLICT(id) DO UPDATE SET state='preparing',lease_key=excluded.lease_key,updated_at=excluded.updated_at,detail=NULL WHERE payment_uploads.state='retryable' AND payment_uploads.approval_id=excluded.approval_id AND payment_uploads.sha256=excluded.sha256 AND NOT EXISTS(SELECT 1 FROM payment_transactions t WHERE t.upload_id=payment_uploads.id)")
-            .bind(id).bind(approval_id).bind(sha256).bind(Utc::now().timestamp()).bind(lease_key).execute(&mut *tx).await?.rows_affected() == 1;
+            .bind(id).bind(approval_id).bind(sha256).bind(OffsetDateTime::now_utc().unix_timestamp()).bind(lease_key).execute(&mut *tx).await?.rows_affected() == 1;
         tx.commit().await?;
         Ok(inserted)
     }
@@ -236,7 +236,7 @@ impl Journal {
         let row = sqlx::query("SELECT definition, state, reserved_storage, reserved_gas FROM payment_approvals WHERE id=$1")
             .bind(transaction.approval_id).fetch_one(&mut *tx).await?;
         let approval: PaymentApproval = serde_json::from_str(row.try_get("definition")?)?;
-        approval.validate(Utc::now().timestamp(), &self.network)?;
+        approval.validate(OffsetDateTime::now_utc().unix_timestamp(), &self.network)?;
         require_open_approval(row.try_get("state")?)?;
         let storage = checked_reservation(
             amount(row.try_get("reserved_storage")?)?,
@@ -268,7 +268,7 @@ impl Journal {
         .execute(&mut *tx)
         .await?;
         sqlx::query("UPDATE payment_uploads SET state='paying', updated_at=$1 WHERE id=$2")
-            .bind(Utc::now().timestamp())
+            .bind(OffsetDateTime::now_utc().unix_timestamp())
             .bind(transaction.upload_id)
             .execute(&mut *tx)
             .await?;
@@ -371,7 +371,7 @@ impl Journal {
         .bind(state)
         .bind(result.map(serde_json::Value::to_string))
         .bind(detail)
-        .bind(Utc::now().timestamp())
+        .bind(OffsetDateTime::now_utc().unix_timestamp())
         .bind(id)
         .execute(&mut *tx)
         .await?;
@@ -428,7 +428,7 @@ impl Journal {
     }
 
     pub(super) async fn activate(&self, lease: &PaymentLease) -> anyhow::Result<()> {
-        let now = Utc::now().timestamp();
+        let now = OffsetDateTime::now_utc().unix_timestamp();
         anyhow::ensure!(
             lease.expires_at > now
                 && lease.expires_at <= now + 3600
@@ -453,7 +453,7 @@ impl Journal {
                 .fetch_one(&self.pool)
                 .await?;
         let approval: PaymentApproval = serde_json::from_str(row.try_get("definition")?)?;
-        approval.validate(Utc::now().timestamp(), &self.network)?;
+        approval.validate(OffsetDateTime::now_utc().unix_timestamp(), &self.network)?;
         checked_reservation(
             amount(row.try_get("reserved_storage")?)?,
             upper,
@@ -468,7 +468,7 @@ async fn validate_execution(
     upload_id: &str,
 ) -> anyhow::Result<()> {
     let valid: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM payment_uploads u JOIN payment_leases l ON l.approval_id=u.approval_id WHERE u.id=$1 AND u.lease_key=l.job_id || ':' || l.owner || ':' || l.generation AND l.expires_at>$2)")
-        .bind(upload_id).bind(Utc::now().timestamp()).fetch_one(&mut **tx).await?;
+        .bind(upload_id).bind(OffsetDateTime::now_utc().unix_timestamp()).fetch_one(&mut **tx).await?;
     anyhow::ensure!(
         valid,
         "payment_recovery_required: execution lease lost before signing"
@@ -529,7 +529,7 @@ mod tests {
             quote_id: "quote".into(),
             network: "test:1".into(),
             content_digest: content_digest("test:1", &contents).expect("digest"),
-            expires_at: Utc::now().timestamp() + 3600,
+            expires_at: OffsetDateTime::now_utc().unix_timestamp() + 3600,
             max_storage_atto: "10".into(),
             max_gas_wei: "20".into(),
             contents,
@@ -540,7 +540,7 @@ mod tests {
             job_id: "job".into(),
             owner: "one".into(),
             generation: 1,
-            expires_at: Utc::now().timestamp() + 60,
+            expires_at: OffsetDateTime::now_utc().unix_timestamp() + 60,
         };
         journal.activate(&lease).await.expect("lease");
         (dir, journal, approval, lease)

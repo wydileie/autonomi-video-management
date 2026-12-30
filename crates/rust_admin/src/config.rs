@@ -7,6 +7,16 @@ use crate::{
     DEFAULT_ADMIN_REFRESH_TOKEN_TTL_HOURS, DEFAULT_API_PORT, MIN_ANTD_SELF_ENCRYPTION_BYTES,
 };
 
+// Keep configured expiries well within the timestamp and duration ranges.
+const MAX_TTL_HOURS: i64 = 100 * 365 * 24;
+const MAX_TTL_SECONDS: i64 = MAX_TTL_HOURS * 3600;
+
+fn validate_ttl(name: &str, value: i64, max: i64) -> anyhow::Result<()> {
+    anyhow::ensure!(value > 0, "{name} must be greater than zero");
+    anyhow::ensure!(value <= max, "{name} must not exceed {max}");
+    Ok(())
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum AuthCookieSameSite {
     Strict,
@@ -122,18 +132,18 @@ impl Config {
         let admin_auth_secret = secret_env("ADMIN_AUTH_SECRET", "ADMIN_AUTH_SECRET_FILE")?
             .unwrap_or_else(|| admin_password.clone());
         let admin_auth_ttl_hours = parse_env("ADMIN_AUTH_TTL_HOURS", 12)?;
-        if admin_auth_ttl_hours <= 0 {
-            anyhow::bail!("ADMIN_AUTH_TTL_HOURS must be greater than zero");
-        }
+        validate_ttl("ADMIN_AUTH_TTL_HOURS", admin_auth_ttl_hours, MAX_TTL_HOURS)?;
         let admin_auth_cookie_secure =
             bool_from_env("ADMIN_AUTH_COOKIE_SECURE", is_production_environment()?)?;
         let admin_refresh_token_ttl_hours = parse_env(
             "ADMIN_REFRESH_TOKEN_TTL_HOURS",
             DEFAULT_ADMIN_REFRESH_TOKEN_TTL_HOURS,
         )?;
-        if admin_refresh_token_ttl_hours <= 0 {
-            anyhow::bail!("ADMIN_REFRESH_TOKEN_TTL_HOURS must be greater than zero");
-        }
+        validate_ttl(
+            "ADMIN_REFRESH_TOKEN_TTL_HOURS",
+            admin_refresh_token_ttl_hours,
+            MAX_TTL_HOURS,
+        )?;
         let admin_auth_cookie_same_site =
             parse_cookie_same_site_env("ADMIN_AUTH_COOKIE_SAME_SITE", AuthCookieSameSite::Lax)?;
         if matches!(admin_auth_cookie_same_site, AuthCookieSameSite::None)
@@ -244,9 +254,11 @@ impl Config {
         }
         let final_quote_approval_ttl_seconds =
             parse_env("FINAL_QUOTE_APPROVAL_TTL_SECONDS", 4 * 60 * 60)?;
-        if final_quote_approval_ttl_seconds <= 0 {
-            anyhow::bail!("FINAL_QUOTE_APPROVAL_TTL_SECONDS must be greater than zero");
-        }
+        validate_ttl(
+            "FINAL_QUOTE_APPROVAL_TTL_SECONDS",
+            final_quote_approval_ttl_seconds,
+            MAX_TTL_SECONDS,
+        )?;
         let approval_cleanup_interval_seconds =
             parse_env("APPROVAL_CLEANUP_INTERVAL_SECONDS", 300)?;
         if approval_cleanup_interval_seconds == 0 {
@@ -376,7 +388,7 @@ impl Config {
             DEFAULT_ADMIN_REFRESH_TOKEN_TTL_HOURS,
         )
         .ok()
-        .filter(|ttl_hours| *ttl_hours > 0)
+        .filter(|ttl_hours| (1..=MAX_TTL_HOURS).contains(ttl_hours))
         .unwrap_or(DEFAULT_ADMIN_REFRESH_TOKEN_TTL_HOURS)
     }
 
@@ -398,3 +410,13 @@ pub(crate) use validation::*;
 
 #[cfg(test)]
 mod tests;
+
+#[test]
+fn rejects_expiries_that_could_overflow() {
+    for max in [MAX_TTL_HOURS, MAX_TTL_SECONDS] {
+        assert!(validate_ttl("TTL", max, max).is_ok());
+        for invalid in [0, -1, max + 1, i64::MAX] {
+            assert!(validate_ttl("TTL", invalid, max).is_err());
+        }
+    }
+}

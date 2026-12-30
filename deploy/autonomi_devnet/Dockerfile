@@ -29,6 +29,7 @@ COPY crates/ crates/
 COPY vendor/ vendor/
 ARG TARGETARCH
 RUN --mount=type=cache,id=autvid-cargo-registry,target=/usr/local/cargo/registry,sharing=locked \
+    --mount=type=cache,id=autvid-cargo-git,target=/usr/local/cargo/git,sharing=locked \
     --mount=type=cache,id=autvid-rust-${TARGETARCH},target=/app/target,sharing=locked \
     cargo build --locked --release -p antd && cp target/release/antd /usr/local/bin/autvid-antd-gateway
 

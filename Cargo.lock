@@ -877,7 +877,6 @@ dependencies = [
  "axum",
  "base64 0.23.1",
  "bytes",
- "chrono",
  "futures-util",
  "hex",
  "rmp-serde",
@@ -888,6 +887,7 @@ dependencies = [
  "sqlx",
  "tempfile",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tower-http 0.7.1",
  "tracing",
@@ -1739,10 +1739,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5431821880927e54cba8ee9780c01a498b96e7ae3e8fc9916bdd85c073c1e8cb"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -5001,7 +4999,6 @@ dependencies = [
  "autvid_common",
  "axum",
  "base64 0.23.1",
- "chrono",
  "fs2",
  "futures-util",
  "jsonwebtoken",
@@ -5011,6 +5008,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "sqlx",
+ "time",
  "tokio",
  "tokio-util",
  "tower-http 0.7.1",
@@ -5287,8 +5285,7 @@ dependencies = [
 [[package]]
 name = "saorsa-transport"
 version = "0.39.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "beeb14b4a6d7a652dc0433eec1db536901c12c9532f0aaa922b1dd7e0fb58841"
+source = "git+https://gitlab.com/autonomi/saorsa-transport.git?rev=e18c071961811bdc52eb581c7d915c0fa837b49b#e18c071961811bdc52eb581c7d915c0fa837b49b"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5297,7 +5294,6 @@ dependencies = [
  "blake3",
  "bytes",
  "chacha20poly1305 0.11.0",
- "chrono",
  "dashmap",
  "dirs 7.0.0",
  "enum_dispatch",
@@ -5861,7 +5857,6 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "cfg-if",
- "chrono",
  "crc",
  "crossbeam-queue",
  "either",
@@ -5881,6 +5876,7 @@ dependencies = [
  "sha2 0.11.1",
  "smallvec",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-stream",
  "tracing",
@@ -5936,7 +5932,6 @@ dependencies = [
  "bitflags 2.13.2",
  "byteorder",
  "bytes",
- "chrono",
  "crc",
  "digest 0.11.3",
  "dotenvy",
@@ -5951,6 +5946,7 @@ dependencies = [
  "sha2 0.11.1",
  "sqlx-core",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "uuid",
 ]
@@ -5965,7 +5961,6 @@ dependencies = [
  "base64 0.22.1",
  "bitflags 2.13.2",
  "byteorder",
- "chrono",
  "crc",
  "dotenvy",
  "etcetera",
@@ -5987,6 +5982,7 @@ dependencies = [
  "sqlx-core",
  "stringprep",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "uuid",
  "whoami",
@@ -5999,7 +5995,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "88b6b78a34ddcb1db4046d462db8f79cee811019d7297b99fca8fac5de26672e"
 dependencies = [
  "atoi",
- "chrono",
  "flume",
  "form_urlencoded",
  "futures-channel",
@@ -6013,6 +6008,7 @@ dependencies = [
  "serde",
  "sqlx-core",
  "thiserror 2.0.21",
+ "time",
  "tracing",
  "url",
  "uuid",

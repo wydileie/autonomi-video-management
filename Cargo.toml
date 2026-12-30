@@ -24,7 +24,7 @@ anyhow = "1"
 axum = "0.8"
 base64 = "0.23"
 bytes = "1"
-chrono = "0.4"
+time = "0.3.55"
 reqwest = { version = "0.13.4", default-features = false }
 serde = "1"
 serde_json = "1"
@@ -42,5 +42,9 @@ strip = "symbols"
 panic = "abort"
 
 [patch.crates-io]
+# Drop unused chrono (RUSTSEC-2026-0543). Remove when Autonomi publishes V2-1964.
+# Compared with 0.39.0 (c5b09fad), this also includes upstream TLS key-share
+# changes and removes unused APIs. serde_with still locks chrono but never enables it.
+saorsa-transport = { git = "https://gitlab.com/autonomi/saorsa-transport.git", rev = "e18c071961811bdc52eb581c7d915c0fa837b49b" }
 # Protocol-compatible limit on decompressed network chunks; see vendor/self_encryption/AUTVID_PATCH.md.
 self_encryption = { path = "vendor/self_encryption" }

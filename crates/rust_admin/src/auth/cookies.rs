@@ -1,5 +1,5 @@
+use crate::timestamp::UtcTimestamp;
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
-use chrono::{DateTime, Utc};
 
 use crate::{config::AuthCookieSameSite, errors::ApiError, AppState};
 
@@ -81,11 +81,8 @@ pub(crate) fn expired_auth_cookie_headers(state: &AppState) -> Result<HeaderMap,
     Ok(headers)
 }
 
-pub(crate) fn cookie_max_age_seconds(expires_at: DateTime<Utc>) -> i64 {
-    expires_at
-        .signed_duration_since(Utc::now())
-        .num_seconds()
-        .max(0)
+pub(crate) fn cookie_max_age_seconds(expires_at: UtcTimestamp) -> i64 {
+    (expires_at - UtcTimestamp::now()).whole_seconds().max(0)
 }
 
 pub(crate) fn auth_cookie_header(

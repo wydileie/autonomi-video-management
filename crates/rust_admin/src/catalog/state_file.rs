@@ -3,8 +3,8 @@ use std::{
     path::{Path as FsPath, PathBuf},
 };
 
+use crate::timestamp::UtcTimestamp;
 use axum::http::StatusCode;
-use chrono::Utc;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tracing::warn;
@@ -134,8 +134,8 @@ pub(super) fn empty_catalog_kind(kind: &str) -> Value {
         "schema_version": CATALOG_SCHEMA_VERSION,
         "content_type": CATALOG_CONTENT_TYPE,
         "catalog_kind": kind,
-        "generated_at": Utc::now().to_rfc3339(),
-        "updated_at": Utc::now().to_rfc3339(),
+        "generated_at": UtcTimestamp::now().to_rfc3339(),
+        "updated_at": UtcTimestamp::now().to_rfc3339(),
         "videos": [],
     })
 }
@@ -161,7 +161,7 @@ pub(crate) fn write_catalog_state<T: Serialize + ?Sized, U: Serialize + ?Sized>(
         "catalog_address": published_address.unwrap_or(""),
         "published_catalog_address": published_address.unwrap_or(""),
         "all_catalog_address": all_address.unwrap_or(""),
-        "updated_at": Utc::now().to_rfc3339(),
+        "updated_at": UtcTimestamp::now().to_rfc3339(),
         "publish_pending": publish_pending,
         "note": "Local catalog snapshots plus the latest network-hosted catalog addresses.",
     });

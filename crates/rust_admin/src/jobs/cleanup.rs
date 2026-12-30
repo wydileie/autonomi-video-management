@@ -1,6 +1,6 @@
 use std::{fs, time::Duration as StdDuration};
 
-use chrono::Utc;
+use crate::timestamp::UtcTimestamp;
 use sqlx::Row;
 use tracing::{info, warn};
 use uuid::Uuid;
@@ -8,7 +8,7 @@ use uuid::Uuid;
 use crate::state::AppState;
 
 pub(crate) async fn cleanup_expired_approvals(state: &AppState) -> anyhow::Result<()> {
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let rows = sqlx::query(
         r#"
         UPDATE videos

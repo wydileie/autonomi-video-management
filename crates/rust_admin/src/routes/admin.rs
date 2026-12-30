@@ -1,11 +1,11 @@
 use std::fs;
 
+use crate::timestamp::UtcTimestamp;
 use axum::{
     extract::{Path, State},
     http::{HeaderMap, StatusCode},
     Json,
 };
-use chrono::Utc;
 use serde_json::{json, Value};
 use sqlx::Row;
 
@@ -141,7 +141,7 @@ pub(super) async fn update_video_visibility(
     .bind(false)
     .bind(request.show_manifest_address)
     .bind(visibility_changed)
-    .bind(Utc::now())
+    .bind(UtcTimestamp::now())
     .bind(video_uuid)
     .fetch_one(&mut *tx)
     .await
@@ -255,7 +255,7 @@ pub(super) async fn update_video_publication(
     .bind(request.is_public)
     .bind(manifest_address.as_deref())
     .bind(publication_changed)
-    .bind(Utc::now())
+    .bind(UtcTimestamp::now())
     .bind(video_uuid)
     .fetch_one(&mut *tx)
     .await

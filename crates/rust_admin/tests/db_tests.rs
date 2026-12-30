@@ -11,12 +11,12 @@ mod db_tests {
     };
 
     use axum::http::{HeaderValue, StatusCode};
-    use chrono::{Duration, Utc};
     use serde_json::{json, Value};
     use sqlx::{
         sqlite::{SqliteConnectOptions, SqlitePoolOptions},
         Row, SqlitePool,
     };
+    use time::{Duration, OffsetDateTime};
     use tokio::{net::TcpListener, sync::Mutex, sync::Semaphore};
     use uuid::Uuid;
 
@@ -262,7 +262,7 @@ mod db_tests {
         let active_sessions: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM admin_refresh_sessions WHERE revoked_at IS NULL AND expires_at > $1",
         )
-        .bind(Utc::now())
+        .bind(OffsetDateTime::now_utc())
         .fetch_one(&state.pool)
         .await
         .unwrap();
@@ -337,7 +337,7 @@ mod db_tests {
         let active_sessions: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM admin_refresh_sessions WHERE revoked_at IS NULL AND expires_at > $1",
         )
-        .bind(Utc::now())
+        .bind(OffsetDateTime::now_utc())
         .fetch_one(&state.pool)
         .await
         .unwrap();
@@ -378,7 +378,7 @@ mod db_tests {
             "autvid_admin_refresh",
         );
         sqlx::query("UPDATE admin_refresh_sessions SET expires_at=$1")
-            .bind(Utc::now() - Duration::seconds(1))
+            .bind(OffsetDateTime::now_utc() - Duration::seconds(1))
             .execute(&state.pool)
             .await
             .unwrap();
@@ -397,7 +397,7 @@ mod db_tests {
         let active_sessions: i64 = sqlx::query_scalar(
             "SELECT COUNT(*) FROM admin_refresh_sessions WHERE revoked_at IS NULL AND expires_at > $1",
         )
-        .bind(Utc::now())
+        .bind(OffsetDateTime::now_utc())
         .fetch_one(&state.pool)
         .await
         .unwrap();
@@ -442,7 +442,7 @@ mod db_tests {
         .bind(STATUS_AWAITING_APPROVAL)
         .bind(job_dir.to_string_lossy().as_ref())
         .bind(json!({ "quote_type": "final" }))
-        .bind(Utc::now() - Duration::seconds(10))
+        .bind(OffsetDateTime::now_utc() - Duration::seconds(10))
         .execute(pool)
         .await
         .unwrap();
@@ -463,7 +463,7 @@ mod db_tests {
         .bind(video_id)
         .bind(STATUS_AWAITING_APPROVAL)
         .bind(job_dir.to_string_lossy().as_ref())
-        .bind(Utc::now() + Duration::seconds(600))
+        .bind(OffsetDateTime::now_utc() + Duration::seconds(600))
         .execute(pool)
         .await
         .unwrap();
@@ -723,11 +723,11 @@ mod db_tests {
         let quote = "original-paid-catalog";
         let document = json!({"schema_version":1,"content_type":"catalog","catalog_kind":"all","generated_at":"now","updated_at":"now","videos":[]});
         let content_quote = json!({"cost":"1","estimated_gas_cost_wei":"2","file_size":3,"chunk_count":1,"payment_mode":"merkle","address":"address","content_sha256":"digest","network":"test","confidence":"prepared"});
-        let plan = json!({"approval":{"quote_id":quote,"network":"test","content_digest":"digest","expires_at":Utc::now().timestamp()+300,"max_storage_atto":"2","max_gas_wei":"4","contents":[]},"catalog":document,"all_catalog":document,"catalog_quote":content_quote,"all_catalog_quote":content_quote,"revision":0}).to_string();
+        let plan = json!({"approval":{"quote_id":quote,"network":"test","content_digest":"digest","expires_at":OffsetDateTime::now_utc().unix_timestamp()+300,"max_storage_atto":"2","max_gas_wei":"4","contents":[]},"catalog":document,"all_catalog":document,"catalog_quote":content_quote,"all_catalog_quote":content_quote,"revision":0}).to_string();
         sqlx::query("INSERT INTO catalog_approvals(id,plan,state,created_at) VALUES($1,$2,'payment_recovery_required',$3)")
-            .bind(quote).bind(&plan).bind(Utc::now()).execute(&db.pool).await.unwrap();
+            .bind(quote).bind(&plan).bind(OffsetDateTime::now_utc()).execute(&db.pool).await.unwrap();
         sqlx::query("INSERT INTO video_jobs(id,job_kind,status,attempts,max_attempts,run_after,payment_quote_id) VALUES($1,'finalize_catalog','failed',3,3,$2,$3)")
-            .bind(job).bind(Utc::now()).bind(quote).execute(&db.pool).await.unwrap();
+            .bind(job).bind(OffsetDateTime::now_utc()).bind(quote).execute(&db.pool).await.unwrap();
         let response = client
             .post(format!("{base_url}/admin/catalogs/resume"))
             .header(reqwest::header::COOKIE, &auth.cookie_header)

@@ -1,4 +1,4 @@
-use chrono::Utc;
+use crate::timestamp::UtcTimestamp;
 use sqlx::Row;
 use uuid::Uuid;
 
@@ -37,7 +37,7 @@ pub(crate) async fn rotate_refresh_session(
 ) -> Result<IssuedRefreshToken, ApiError> {
     let token_hash = refresh_token_hash(token);
     let refresh = new_refresh_token(state);
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     let mut tx = begin_immediate(&state.pool).await?;
     let row = sqlx::query(
         r#"
@@ -97,7 +97,7 @@ pub(crate) async fn rotate_refresh_session(
 
 pub(crate) async fn revoke_refresh_session(state: &AppState, token: &str) -> Result<(), ApiError> {
     let token_hash = refresh_token_hash(token);
-    let now = Utc::now();
+    let now = UtcTimestamp::now();
     sqlx::query(
         r#"
         UPDATE admin_refresh_sessions

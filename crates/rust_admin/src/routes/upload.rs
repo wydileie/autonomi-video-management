@@ -1,11 +1,11 @@
 use std::{fs, path::Path as FsPath};
 
+use crate::timestamp::UtcTimestamp;
 use axum::{
     extract::{Multipart, Path, State},
     http::{HeaderMap, StatusCode},
     Json,
 };
-use chrono::Utc;
 use serde_json::Value;
 use sqlx::Row;
 
@@ -113,7 +113,7 @@ pub(super) async fn approve_video(
         ));
     }
     plan.approval
-        .validate(Utc::now().timestamp(), &plan.approval.network)
+        .validate(UtcTimestamp::now().unix_timestamp(), &plan.approval.network)
         .map_err(|e| ApiError::new(StatusCode::CONFLICT, e.to_string()))?;
     let job_dir: String = row.try_get("job_dir").map_err(db_error)?;
     if !FsPath::new(&job_dir).exists() {
@@ -128,7 +128,7 @@ pub(super) async fn approve_video(
         .await
         .map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e.to_string()))?;
     sqlx::query("UPDATE videos SET status='uploading', approved_quote_id=$1,error_message=NULL,updated_at=$2 WHERE id=$3")
-        .bind(&request.quote_id).bind(Utc::now()).bind(video_uuid).execute(&mut *tx).await.map_err(db_error)?;
+        .bind(&request.quote_id).bind(UtcTimestamp::now()).bind(video_uuid).execute(&mut *tx).await.map_err(db_error)?;
     tx.commit().await.map_err(db_error)?;
     schedule_upload_job(&state, &video_id).await?;
     Ok(Json(get_db_video(&state, &video_id, true).await?))
@@ -143,7 +143,7 @@ pub(super) async fn requote_video(
     require_csrf(&headers)?;
     let uuid = parse_video_uuid(&video_id)?;
     let changed=sqlx::query("UPDATE videos SET status='quoting',approved_quote_id=NULL,error_message=NULL,updated_at=$1 WHERE id=$2 AND status IN ('approval_required','awaiting_approval')")
-        .bind(Utc::now()).bind(uuid).execute(&state.pool).await.map_err(db_error)?.rows_affected();
+        .bind(UtcTimestamp::now()).bind(uuid).execute(&state.pool).await.map_err(db_error)?.rows_affected();
     if changed != 1 {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
@@ -166,7 +166,7 @@ pub(super) async fn resume_video(
     let uuid = parse_video_uuid(&video_id)?;
     let mut tx = begin_immediate(&state.pool).await?;
     let changed = sqlx::query("UPDATE videos SET status='uploading',error_message=NULL,updated_at=$1 WHERE id=$2 AND status='payment_recovery_required' AND approved_quote_id IS NOT NULL")
-        .bind(Utc::now()).bind(uuid).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
+        .bind(UtcTimestamp::now()).bind(uuid).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
     if changed != 1 {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
@@ -174,7 +174,7 @@ pub(super) async fn resume_video(
         ));
     }
     let resumed = sqlx::query("UPDATE video_jobs SET status='queued',run_after=$1,lease_owner=NULL,lease_expires_at=NULL,last_error=NULL,max_attempts=MAX(max_attempts,attempts+1),updated_at=$1 WHERE id=(SELECT id FROM video_jobs WHERE video_id=$2 AND job_kind='upload_video' AND status='failed' ORDER BY created_at DESC,id DESC LIMIT 1)")
-        .bind(Utc::now()).bind(uuid).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
+        .bind(UtcTimestamp::now()).bind(uuid).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
     if resumed != 1 {
         return Err(ApiError::new(
             StatusCode::CONFLICT,
