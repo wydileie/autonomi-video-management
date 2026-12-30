@@ -141,3 +141,35 @@ test.each(["dial", "download"])(
     expect(retry.onSuccess).not.toHaveBeenCalled();
   },
 );
+
+test("idle time after a seek does not fail a healthy session or shorten a different read", async () => {
+  vi.useFakeTimers();
+  const { client, start, fallback, session } = setup();
+  client.download.mockReturnValueOnce(new Promise(() => {}));
+  const first = start();
+  await vi.advanceTimersByTimeAsync(3000);
+  first.loader.abort();
+  await vi.advanceTimersByTimeAsync(5000);
+  client.download.mockImplementationOnce(
+    () => new Promise((resolve) => setTimeout(() => resolve({ bytes: new Uint8Array([1]) }), 2500)),
+  );
+  const different = start("cd".repeat(32));
+  await vi.advanceTimersByTimeAsync(2500);
+  expect(different.onSuccess).toHaveBeenCalledOnce();
+  expect(fallback).not.toHaveBeenCalled();
+  session.close();
+});
+
+test("an abandoned connection can time out silently before a fresh dial", async () => {
+  vi.useFakeTimers();
+  const { dial, start, fallback, session } = setup();
+  dial.mockReturnValueOnce(new Promise(() => {}));
+  start().loader.abort();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(dial.mock.calls[0][0].aborted).toBe(true);
+  const next = start("cd".repeat(32));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(next.onSuccess).toHaveBeenCalledOnce();
+  expect(fallback).not.toHaveBeenCalled();
+  session.close();
+});

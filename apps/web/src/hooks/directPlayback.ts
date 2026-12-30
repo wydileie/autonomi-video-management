@@ -23,10 +23,35 @@ async function connect(signal: AbortSignal) {
 export function directPlayback(onFallback: () => void, dial = connect) {
   let connection: Promise<AutonomiClient> | undefined;
   const session = new AbortController();
-  // hls.js may abort and retry on a stall. The deadline follows the session
-  // until successful delivery, even when no loader is momentarily attached.
+  // Connection setup has one deadline. Each segment then keeps its own
+  // remaining budget across hls.js aborts, excluding idle time between reads.
+  const limit = 4000;
   const pending = new Set<() => void>();
-  let deadline: ReturnType<typeof setTimeout> | undefined;
+  const remaining = new Map<string, number>();
+  let dialController: AbortController | undefined;
+  let dialTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function getClient() {
+    if (connection) return connection;
+    const controller = new AbortController();
+    dialController = controller;
+    dialTimer = setTimeout(() => {
+      if (pending.size) return failSession();
+      // A seek left no consumer. Cancel the stalled dial without disabling
+      // direct playback for a future request.
+      connection = undefined;
+      controller.abort();
+    }, limit);
+    connection = dial(controller.signal).then((client) => {
+      if (controller.signal.aborted) {
+        client.close();
+        throw new Error("Connection cancelled");
+      }
+      clearTimeout(dialTimer);
+      return client;
+    });
+    return connection;
+  }
   function failSession() {
     if (session.signal.aborted) return;
     close();
@@ -35,7 +60,8 @@ export function directPlayback(onFallback: () => void, dial = connect) {
   }
   function close() {
     if (session.signal.aborted) return;
-    clearTimeout(deadline);
+    clearTimeout(dialTimer);
+    dialController?.abort();
     session.abort();
     void connection?.then(
       (client) => client.close(),
@@ -74,18 +100,22 @@ export function directPlayback(onFallback: () => void, dial = connect) {
         fallback();
       };
       pending.add(retry);
-      deadline ??= setTimeout(failSession, 4000);
+      const budget = remaining.get(address) ?? limit;
+      const timer = setTimeout(failSession, budget);
       this.cancel = (notify) => {
         this.cancel = undefined;
         pending.delete(retry);
+        clearTimeout(timer);
+        if (!session.signal.aborted) {
+          remaining.set(address, Math.max(0, budget - (performance.now() - started)));
+        }
         controller.abort();
         if (notify) {
           stats.aborted = true;
           callbacks.onAbort?.(stats, context, null);
         }
       };
-      connection ??= dial(session.signal);
-      void connection
+      void getClient()
         .then(async (client) => {
           if (signal.aborted || session.signal.aborted) throw new Error("Playback ended");
           const { bytes } = await client.download(address, {
@@ -99,10 +129,8 @@ export function directPlayback(onFallback: () => void, dial = connect) {
           (bytes) => {
             if (!this.cancel) return;
             pending.delete(retry);
-            if (!pending.size) {
-              clearTimeout(deadline);
-              deadline = undefined;
-            }
+            clearTimeout(timer);
+            remaining.delete(address);
             this.cancel = undefined;
             const data = bytes.slice().buffer;
             stats.loading.start = started;
